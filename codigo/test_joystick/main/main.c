@@ -1,28 +1,82 @@
 #include <stdio.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include "draw_joysticks.h"
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/queue.h"
 #include "joystick.h"
 
-/*
- * ADC-CH0 - PIN 0 - Joystick A xx - preto
- * ADC-CH1 - PIN 1 - Joystick A yy - amarelo
- * ADC-CH2 - PIN 2 - Joystick B xx
- * ADC-CH2 - PIN 2 - Joystick B yy
- * */
+typedef struct {
+	int raw[JOYSTICK_AXES];
+	int filtered[JOYSTICK_AXES];
+} joystick_sample_t;
+
+static QueueHandle_t samples;
+
+static void sample_task(void *arg)
+{
+	TickType_t last = xTaskGetTickCount();
+	joystick_sample_t sample;
+	while (1) {
+		ESP_ERROR_CHECK(joystick_read_filtered(sample.raw, sample.filtered));
+		xQueueOverwrite(samples, &sample);
+		vTaskDelayUntil(&last, pdMS_TO_TICKS(10));
+	}
+}
 
 void app_main(void)
 {
-	printf("\033[2J\033[H\033[?25l");
-
 	ESP_ERROR_CHECK(joystick_init());
-	while (1) {
-		int a[4];
-		ESP_ERROR_CHECK(joystick_read(a));
-		draw_joysticks(a);
-		vTaskDelay(pdMS_TO_TICKS(50));
-	}
 
-	printf("\033[?25h");
+	joystick_calibration_t cal[JOYSTICK_AXES];
+	for (int i = 0; i < JOYSTICK_AXES; i++)
+		joystick_calibration_reset(&cal[i]);
+
+	// Read individual keys without blocking the display refresh.
+	int flags = fcntl(STDIN_FILENO, F_GETFL);
+	ESP_ERROR_CHECK(flags < 0 ||
+						 fcntl(STDIN_FILENO, F_SETFL, flags | O_NONBLOCK) < 0
+						 ? ESP_FAIL : ESP_OK);
+
+	samples = xQueueCreate(1, sizeof(joystick_sample_t));
+	ESP_ERROR_CHECK(samples == NULL ? ESP_ERR_NO_MEM : ESP_OK);
+	ESP_ERROR_CHECK(xTaskCreate(sample_task, "joystick_adc", 3072, NULL, 5, NULL)
+						 == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
+
+	unsigned selected = 0;
+	TickType_t display_tick = xTaskGetTickCount();
+
+	printf("\033[2J\033[H\033[?25l");
+	while (1) {
+		char key;
+		// Bound the number of characters per frame.
+		for (int n = 0; n < 32 && read(STDIN_FILENO, &key, 1) == 1; n++) {
+			switch (key) {
+			case '8':
+				selected = (selected + JOYSTICK_AXES - 1) % JOYSTICK_AXES;
+				break;
+			case '2':
+				selected = (selected + 1) % JOYSTICK_AXES;
+				break;
+			case '5':
+				joystick_calibration_reset(&cal[selected]);
+				break;
+			default:
+				joystick_calibration_adjust(&cal[selected], key);
+				break;
+			}
+		}
+
+		joystick_sample_t sample;
+		int values[JOYSTICK_AXES];
+		if (xQueuePeek(samples, &sample, portMAX_DELAY) == pdTRUE) {
+			for (int i = 0; i < JOYSTICK_AXES; i++)
+				values[i] = joystick_calibration_apply(sample.filtered[i], &cal[i]);
+
+			draw_joysticks(values, sample.filtered, cal, selected);
+		}
+		vTaskDelayUntil(&display_tick, pdMS_TO_TICKS(100));
+	}
 }

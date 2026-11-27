@@ -1,6 +1,9 @@
 #include "joystick.h"
 #include "esp_adc/adc_oneshot.h"
 
+#define CAL_STEP 10
+#define FILTER_SAMPLES 10
+
 static adc_oneshot_unit_handle_t adc;
 static const adc_channel_t channels[] = {
     ADC_CHANNEL_0, ADC_CHANNEL_1, ADC_CHANNEL_2, ADC_CHANNEL_3
@@ -28,5 +31,71 @@ esp_err_t joystick_read(int values[4])
         esp_err_t err = adc_oneshot_read(adc, channels[i], &values[i]);
         if (err != ESP_OK) return err;
     }
+    return ESP_OK;
+}
+
+
+static int clamp(int value, int lo, int hi)
+{
+    if (value < lo) return lo;
+    if (value > hi) return hi;
+    return value;
+}
+
+void joystick_calibration_reset(joystick_calibration_t *cal)
+{
+    *cal = (joystick_calibration_t){ .min = 0, .center = 2048, .max = JOYSTICK_MAX };
+}
+
+void joystick_calibration_adjust(joystick_calibration_t *cal, char key)
+{
+    // Keep min < center < max so the mapping never divides by zero.
+    switch (key) {
+        case '1': case '3':
+            cal->min = clamp(cal->min + (key == '1' ? -CAL_STEP : CAL_STEP),
+                             0, cal->center - 1);
+            break;
+        case '4': case '6':
+            cal->center = clamp(cal->center + (key == '4' ? -CAL_STEP : CAL_STEP),
+                                cal->min + 1, cal->max - 1);
+            break;
+        case '7': case '9':
+            cal->max = clamp(cal->max + (key == '7' ? -CAL_STEP : CAL_STEP),
+                             cal->center + 1, JOYSTICK_MAX);
+            break;
+    }
+}
+
+int joystick_calibration_apply(int raw, const joystick_calibration_t *cal)
+{
+    raw = clamp(raw, cal->min, cal->max);
+    if (raw >= cal->center)
+        return 2048 + (raw - cal->center) * 2047 / (cal->max - cal->center);
+    return 2048 - (cal->center - raw) * 2048 / (cal->center - cal->min);
+}
+
+
+esp_err_t joystick_read_filtered(int raw[JOYSTICK_AXES],
+                                 int filtered[JOYSTICK_AXES])
+{
+    // One moving-average window per axis; only the sampling task calls this.
+    static int history[FILTER_SAMPLES][JOYSTICK_AXES];
+    static int sum[JOYSTICK_AXES];
+    static unsigned head, count;
+
+    esp_err_t err = joystick_read(raw);
+    if (err != ESP_OK) return err;
+
+    if (count < FILTER_SAMPLES)
+        count++;
+
+    for (int i = 0; i < JOYSTICK_AXES; i++) {
+        sum[i] -= history[head][i];
+        history[head][i] = raw[i];
+        sum[i] += raw[i];
+        filtered[i] = (sum[i] + count / 2) / count;
+    }
+
+    head = (head + 1) % FILTER_SAMPLES;
     return ESP_OK;
 }
