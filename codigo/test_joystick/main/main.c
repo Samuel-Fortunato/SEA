@@ -15,7 +15,7 @@ typedef struct {
 
 static QueueHandle_t samples;
 
-static void sample_task(void *arg)
+static void task_read_sample(void *arg)
 {
 	TickType_t last = xTaskGetTickCount();
 	joystick_sample_t sample;
@@ -42,11 +42,11 @@ void app_main(void)
 
 	samples = xQueueCreate(1, sizeof(joystick_sample_t));
 	ESP_ERROR_CHECK(samples == NULL ? ESP_ERR_NO_MEM : ESP_OK);
-	ESP_ERROR_CHECK(xTaskCreate(sample_task, "joystick_adc", 3072, NULL, 5, NULL)
+	ESP_ERROR_CHECK(xTaskCreate(task_read_sample, "joystick_adc", 3072, NULL, 5, NULL)
 						 == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
 
 	unsigned selected = 0;
-	TickType_t display_tick = xTaskGetTickCount();
+	TickType_t display_init_tick = xTaskGetTickCount();
 
 	printf("\033[2J\033[H\033[?25l");
 	while (1) {
@@ -77,6 +77,6 @@ void app_main(void)
 
 			draw_joysticks(values, sample.filtered, cal, selected);
 		}
-		vTaskDelayUntil(&display_tick, pdMS_TO_TICKS(100));
+		vTaskDelayUntil(&display_init_tick, pdMS_TO_TICKS(100));
 	}
 }
