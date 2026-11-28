@@ -28,7 +28,8 @@ esp_err_t servo_init(void)
 }
 esp_err_t servo_set_us(unsigned channel, unsigned pulse)
 {
-    if (channel >= 4 || pulse < 1000 || pulse > 2000) return ESP_ERR_INVALID_ARG;
+    if (channel >= 4 || pulse < 500 || pulse > 2500
+) return ESP_ERR_INVALID_ARG;
     ESP_RETURN_ON_ERROR(ledc_set_duty(MODE, channel, pulse_to_duty(pulse)), "SERVO", "duty");
     return ledc_update_duty(MODE, channel);
 }
