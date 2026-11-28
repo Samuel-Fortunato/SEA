@@ -1,0 +1,69 @@
+# ESP-IDF / CMake
+build/
+build.*/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
+managed_components/
+sdkconfig.old
+sdkconfig.old.*
+*.elf
+*.map
+*.o
+*.a
+*.d
+.ninja_deps
+.ninja_log
+
+# Local ESP-IDF reference examples (available from the SDK)
+/projects/examples/
+
+# Nix / direnv
+.direnv/
+.nix-dev-profile*
+/result
+/result-*
+
+# Local device addresses and environment secrets
+/addresses.txt
+.env
+.env.local
+.env.*.local
+
+# LaTeX generated files (keep final PDFs)
+*.aux
+*.log
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.toc
+*.nav
+*.snm
+*.out
+*.bbl
+*.blg
+
+# KiCad local settings, backups and locks
+*.kicad_prl
+*-backups/
+*.kicad_sch.orig
+*.kicad_pcb.orig
+*.lck
+~*.lck
+.history/
+
+# Editor / Python / temporary files
+.cache/
+__pycache__/
+.pytest_cache/
+.venv/
+*.pyc
+*.swp
+*.swo
+*.tmp
+*~
+*.conflict[0-9]*
+.DS_Store
+Thumbs.db
