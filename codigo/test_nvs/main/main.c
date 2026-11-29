@@ -9,22 +9,43 @@
 
 void app_main(void)
 {
-    ESP_ERROR_CHECK(nvs_flash_init());
-    nvs_handle_t nvs;
-    ESP_ERROR_CHECK(nvs_open("sea_test", NVS_READWRITE, &nvs));
-    uint32_t count = 0;
-    esp_err_t e = nvs_get_u32(nvs, "boots", &count);
-    if (e != ESP_ERR_NVS_NOT_FOUND) ESP_ERROR_CHECK(e);
-    printf("Previous counter: %" PRIu32 "\n", count);
-    ++count;
-    ESP_ERROR_CHECK(nvs_set_u32(nvs, "boots", count));
-    ESP_ERROR_CHECK(nvs_commit(nvs));
-    nvs_close(nvs);
-    ESP_ERROR_CHECK(nvs_open("sea_test", NVS_READONLY, &nvs));
-    uint32_t stored;
-    ESP_ERROR_CHECK(nvs_get_u32(nvs, "boots", &stored));
-    nvs_close(nvs);
-    printf("Written=%" PRIu32 " Read=%" PRIu32 " %s\n", count, stored,
-        count == stored ? "PASS" : "FAIL");
-    puts("Press RESET to confirm persistence");
+	ESP_ERROR_CHECK(nvs_flash_init());
+
+	nvs_handle_t nvs;
+	ESP_ERROR_CHECK(nvs_open("sea_test", NVS_READWRITE, &nvs));
+
+	uint32_t count = 0;
+
+	// Se ainda não foi guardada vai dar erro
+	esp_err_t e = nvs_get_u32(nvs, "boots", &count);
+	// Se o erro não for "key not found" abortar
+	if (e != ESP_ERR_NVS_NOT_FOUND) {
+		ESP_ERROR_CHECK(e);
+	}
+
+	// PRIu32 é uma forma portável de imprimir um int 32 bits
+	// (expande para unsigned int ou unsigned long, dependendo da plataforma)
+	// Imprime o valor lido
+	printf("Previous counter: %" PRIu32 "\n", count);
+	++count;
+
+	// Guarda valor incrementado
+	ESP_ERROR_CHECK(nvs_set_u32(nvs, "boots", count));
+
+	// Guardar na flash
+	ESP_ERROR_CHECK(nvs_commit(nvs));
+
+	// Fechar o handle e voltar a abrir
+	nvs_close(nvs);
+	ESP_ERROR_CHECK(nvs_open("sea_test", NVS_READONLY, &nvs));
+
+	// Le valor guardado após incrementar
+	uint32_t stored;
+	ESP_ERROR_CHECK(nvs_get_u32(nvs, "boots", &stored));
+	nvs_close(nvs);
+
+	// Imprime o resumo
+	printf("Written=%" PRIu32 " Read=%" PRIu32 " %s\n", count, stored,
+			 count == stored ? "PASS" : "FAIL");
+	puts("Press RESET to confirm persistence");
 }
