@@ -7,6 +7,7 @@ CMakeCache.txt
 cmake_install.cmake
 compile_commands.json
 managed_components/
+sdkconfig
 sdkconfig.old
 sdkconfig.old.*
 *.elf
@@ -17,7 +18,10 @@ sdkconfig.old.*
 .ninja_deps
 .ninja_log
 
-# Local ESP-IDF reference examples (available from the SDK)
+# Generated documentation
+docs-generated/
+
+# Local ESP-IDF reference examples
 /projects/examples/
 
 # Nix / direnv
@@ -29,8 +33,9 @@ sdkconfig.old.*
 # Local device addresses and environment secrets
 /addresses.txt
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+!.env.template
 
 # LaTeX generated files (keep final PDFs)
 *.aux
@@ -54,7 +59,15 @@ sdkconfig.old.*
 ~*.lck
 .history/
 
-# Editor / Python / temporary files
+# Editor configurations
+.vscode/
+.idea/
+.vs/
+*.code-workspace
+.nvim.lua
+.exrc
+
+# Cache / Python / temporary files
 .cache/
 __pycache__/
 .pytest_cache/
@@ -65,5 +78,8 @@ __pycache__/
 *.tmp
 *~
 *.conflict[0-9]*
+
+# Operating system files
 .DS_Store
 Thumbs.db
+Desktop.ini
