@@ -8,6 +8,7 @@
 #include "freertos/queue.h"
 #include "joystick.h"
 
+// estrutura que representa uma leitura - contem X elementos, numero de eixos de joystick - contem input raw e filtrado por media movel
 typedef struct {
 	int raw[JOYSTICK_AXES];
 	int filtered[JOYSTICK_AXES];
@@ -15,14 +16,21 @@ typedef struct {
 
 static QueueHandle_t samples;
 
+/**
+ * @brief Task que le os valres filtrados (por média movel) dos eixos dos joysticks
+ *
+ * Samples the joystick axes every 10 ms. Stores the raw and filtered readings in the sample queue (queue size 1), overwrites previos sample.
+ *
+ * @param arg Unused task parameter
+ */
 static void task_read_sample(void *arg)
 {
-	TickType_t last = xTaskGetTickCount();
+	TickType_t last_wake = xTaskGetTickCount();
 	joystick_sample_t sample;
 	while (1) {
 		ESP_ERROR_CHECK(joystick_read_filtered(sample.raw, sample.filtered));
 		xQueueOverwrite(samples, &sample);
-		vTaskDelayUntil(&last, pdMS_TO_TICKS(10));
+		vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(10));
 	}
 }
 
@@ -40,13 +48,14 @@ void app_main(void)
 						 fcntl(STDIN_FILENO, F_SETFL, flags | O_NONBLOCK) < 0
 						 ? ESP_FAIL : ESP_OK);
 
+	// Queue de leituras com tamanho 1 - só interessa a leitura mais recente
 	samples = xQueueCreate(1, sizeof(joystick_sample_t));
 	ESP_ERROR_CHECK(samples == NULL ? ESP_ERR_NO_MEM : ESP_OK);
 	ESP_ERROR_CHECK(xTaskCreate(task_read_sample, "joystick_adc", 3072, NULL, 5, NULL)
 						 == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
 
 	unsigned selected = 0;
-	TickType_t display_init_tick = xTaskGetTickCount();
+	TickType_t display_last_wake = xTaskGetTickCount();
 
 	printf("\033[2J\033[H\033[?25l");
 	while (1) {
@@ -77,6 +86,6 @@ void app_main(void)
 
 			draw_joysticks(values, sample.filtered, cal, selected);
 		}
-		vTaskDelayUntil(&display_init_tick, pdMS_TO_TICKS(100));
+		vTaskDelayUntil(&display_last_wake, pdMS_TO_TICKS(100));
 	}
 }

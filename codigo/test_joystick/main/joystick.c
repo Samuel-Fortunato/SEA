@@ -11,6 +11,7 @@ static const adc_channel_t channels[] = {
 
 esp_err_t joystick_init(void)
 {
+	// Config ADC and channels
 	adc_oneshot_unit_init_cfg_t adc_config = { .unit_id = ADC_UNIT_1 };
 	esp_err_t err = adc_oneshot_new_unit(&adc_config, &adc);
 	if (err != ESP_OK) return err;
@@ -28,13 +29,14 @@ esp_err_t joystick_read(int values[4])
 {
 	// for i in arraylen(channels)
 	for (int i = 0; i < (sizeof channels / sizeof channels[0]); i++) {
+		// Faz leitura e coloca em values[i]
 		esp_err_t err = adc_oneshot_read(adc, channels[i], &values[i]);
 		if (err != ESP_OK) return err;
 	}
 	return ESP_OK;
 }
 
-
+// Clamp value entre lo and hi
 static int clamp(int value, int lo, int hi)
 {
 	if (value < lo) return lo;
@@ -42,6 +44,7 @@ static int clamp(int value, int lo, int hi)
 	return value;
 }
 
+// Mete tudo nos valores iniciais
 void joystick_calibration_reset(joystick_calibration_t *cal)
 {
 	*cal = (joystick_calibration_t) {
@@ -49,6 +52,7 @@ void joystick_calibration_reset(joystick_calibration_t *cal)
 	};
 }
 
+// De acordo com a tecla altera a calibração, clamped
 void joystick_calibration_adjust(joystick_calibration_t *cal, char key)
 {
 	// Keep min < center < max so the mapping never divides by zero.
@@ -71,6 +75,7 @@ void joystick_calibration_adjust(joystick_calibration_t *cal, char key)
 	}
 }
 
+// Aplica a calibração no struct cal e retorna valor calibrado
 int joystick_calibration_apply(int raw, const joystick_calibration_t *cal)
 {
 	raw = clamp(raw, cal->min, cal->max);
@@ -80,6 +85,8 @@ int joystick_calibration_apply(int raw, const joystick_calibration_t *cal)
 }
 
 
+// Aplica filtro de média móvel com FILTER_SAMPLES amostras
+// Guarda o valor raw e o filtrado
 esp_err_t joystick_read_filtered(int raw[JOYSTICK_AXES],
 											int filtered[JOYSTICK_AXES])
 {
