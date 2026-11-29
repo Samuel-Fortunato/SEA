@@ -11,14 +11,22 @@
 void app_main(void)
 {
     ESP_ERROR_CHECK(radio_init());
+
+    // Config do peer em broadcast (FF:FF:FF:FF:FF:FF) no canal 1
+    // Não precisamos de saber o MAC do RX. Sem encriptação neste teste
     esp_now_peer_info_t peer = {
         .peer_addr = {255,255,255,255,255,255}, .channel = 1,
         .ifidx = WIFI_IF_STA, .encrypt = false
     };
+    // Regista o destinatário antes de enviar
     ESP_ERROR_CHECK(esp_now_add_peer(&peer));
+
     for (uint32_t seq = 0; ; seq++) {
+        // Envia os 4 bytes do contador, cast para ponteiro de bytes
         esp_err_t e = esp_now_send(peer.peer_addr, (uint8_t *)&seq, sizeof(seq));
+        // ESP_OK indica que o pedido de envio foi aceite, não que o RX recebeu
         printf("TX sequence=%" PRIu32 " enqueue=%s\n", seq, esp_err_to_name(e));
+        // Envia um pacote aproximadamente a cada segundo
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
 }
