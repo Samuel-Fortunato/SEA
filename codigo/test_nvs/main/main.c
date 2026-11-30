@@ -7,6 +7,8 @@
 #include "nvs.h"
 #include "nvs_flash.h"
 
+char* separador = "----------//----------";
+
 void app_main(void)
 {
 	ESP_ERROR_CHECK(nvs_flash_init());
@@ -26,7 +28,9 @@ void app_main(void)
 	// PRIu32 é uma forma portável de imprimir um int 32 bits
 	// (expande para unsigned int ou unsigned long, dependendo da plataforma)
 	// Imprime o valor lido
+	puts(separador);
 	printf("Previous counter: %" PRIu32 "\n", count);
+	puts(separador);
 	++count;
 
 	// Guarda valor incrementado
@@ -45,7 +49,8 @@ void app_main(void)
 	nvs_close(flash_handle);
 
 	// Imprime o resumo
-	printf("Written=%" PRIu32 " Read=%" PRIu32 " %s\n", count, stored,
+	printf("Written = %" PRIu32 "\tRead = %" PRIu32 "\n%s\n", count, stored,
 			 count == stored ? "PASS" : "FAIL");
+	puts(separador);
 	puts("Press RESET to confirm persistence");
 }
