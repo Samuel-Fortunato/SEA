@@ -9,7 +9,8 @@
 
 void app_main(void)
 {
-	ESP_ERROR_CHECK(radio_init());
+	const uint8_t wifi_channel = 1;
+	ESP_ERROR_CHECK(radio_init(wifi_channel, WIFI_PS_NONE, RADIO_TX_POWER_DEFAULT));
 
 	// Config do peer em broadcast (FF:FF:FF:FF:FF:FF) no canal atual do radio
 	// Não precisamos de saber o MAC do RX. Sem encriptação neste teste

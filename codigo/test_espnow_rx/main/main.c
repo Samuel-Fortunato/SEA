@@ -47,10 +47,11 @@ void app_main(void)
 	// Queue para 10 pacotes, criada antes de registar o callback
 	queue = xQueueCreate(10, sizeof(my_packet_t));
 	if (!queue) ESP_ERROR_CHECK(ESP_ERR_NO_MEM);
-	ESP_ERROR_CHECK(radio_init());
+	const uint8_t wifi_channel = 1;
+	ESP_ERROR_CHECK(radio_init(wifi_channel, WIFI_PS_NONE, RADIO_TX_POWER_DEFAULT));
 	// Regista a função que vai ser chamada sempre que chegar um pacote
 	ESP_ERROR_CHECK(esp_now_register_recv_cb(received_callback));
-	puts("RX waiting on channel 1");
+	printf("RX waiting on channel %u\n", (unsigned)wifi_channel);
 
 	// Conta os pacotes processados pelo main (não é o contador do TX)
 	uint32_t count = 0;

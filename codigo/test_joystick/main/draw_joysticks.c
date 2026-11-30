@@ -24,42 +24,51 @@ static void draw_row(int row, int x, int y)
     }
 }
 
-static void draw_pair(const int values[JOYSTICK_AXES], const char *label)
+// Desenha até dois joysticks por linha (último eixo isolado fica no centro em Y).
+static void draw_pair(const int *values, unsigned axis_count, const char *label)
 {
-    int x[2], y[2];
-    for (int j = 0; j < 2; j++) {
-        x[j] = (values[j * 2] * (WIDTH - 1) + JOYSTICK_MAX / 2)
-               / JOYSTICK_MAX;
-        y[j] = ((JOYSTICK_MAX - values[j * 2 + 1]) * (HEIGHT - 1)
-                + JOYSTICK_MAX / 2) / JOYSTICK_MAX;
+    for (unsigned first = 0; first < axis_count; first += 4) {
+        unsigned n = axis_count - first >= 3 ? 2 : 1;
+        int x[2], y[2];
+        for (unsigned j = 0; j < n; j++) {
+            unsigned axis = first + j * 2;
+            x[j] = (values[axis] * (WIDTH - 1) + JOYSTICK_MAX / 2) / JOYSTICK_MAX;
+            y[j] = axis + 1 < axis_count
+                ? ((JOYSTICK_MAX - values[axis + 1]) * (HEIGHT - 1) + JOYSTICK_MAX / 2) / JOYSTICK_MAX
+                : HEIGHT / 2;
+            printf("J%u %-18s%s", axis / 2 + 1, label, j + 1 < n ? "   " : "\n");
+        }
+        for (int row = 0; row < HEIGHT; row++) {
+            for (unsigned j = 0; j < n; j++) {
+                draw_row(row, x[j], y[j]);
+                printf("%s", j + 1 < n ? "   " : "\n");
+            }
+        }
+        for (unsigned j = 0; j < n; j++) {
+            unsigned axis = first + j * 2;
+            printf("X:%4d ", values[axis]);
+            if (axis + 1 < axis_count)
+                printf("Y:%4d", values[axis + 1]);
+            else
+                printf("Y:   -");
+            printf("%s", j + 1 < n ? "           " : "\n");
+        }
     }
-
-    printf("J1 %-18s   J2 %s\n", label, label);
-    for (int row = 0; row < HEIGHT; row++) {
-        draw_row(row, x[0], y[0]);
-        printf("   ");
-        draw_row(row, x[1], y[1]);
-        putchar('\n');
-    }
-    printf("X:%4d Y:%4d           X:%4d Y:%4d\n",
-           values[0], values[1], values[2], values[3]);
 }
 
-void draw_joysticks(const int a[JOYSTICK_AXES],
-                    const int filtered[JOYSTICK_AXES],
-                    const joystick_calibration_t cal[JOYSTICK_AXES],
-                    unsigned selected)
+void draw_joysticks(const int *a, const int *filtered,
+                    const joystick_calibration_t *cal,
+                    unsigned axis_count, unsigned selected)
 {
     printf("\033[H");
-    draw_pair(filtered, "RAW (filtered)");
+    draw_pair(filtered, axis_count, "RAW (filtered)");
     putchar('\n');
-    draw_pair(a, "Calibrated");
+    draw_pair(a, axis_count, "Calibrated");
 
     printf("\n  Axis     Min  Center   Max\n");
-    const char *names[] = {"J1 X", "J1 Y", "J2 X", "J2 Y"};
-    for (int i = 0; i < JOYSTICK_AXES; i++) {
-        printf("%c %-5s   %4d   %4d  %4d\n",
-               i == (int)selected ? '>' : ' ', names[i],
+    for (unsigned i = 0; i < axis_count; i++) {
+        printf("%c J%u %c    %4d   %4d  %4d\n",
+               i == selected ? '>' : ' ', i / 2 + 1, i % 2 ? 'Y' : 'X',
                cal[i].min, cal[i].center, cal[i].max);
     }
     printf("[1/3] Min    [4/6] Center    [7/9] Max\n");
