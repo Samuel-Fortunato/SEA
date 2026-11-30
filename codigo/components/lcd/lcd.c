@@ -42,7 +42,6 @@ typedef enum {
 // Handles I2C e estado atual do LCD
 static i2c_master_bus_handle_t bus;
 static i2c_master_dev_handle_t dev;
-static bool owns_bus;
 static bool ready;
 static lcd_config_t cfg;
 
@@ -203,11 +202,6 @@ static esp_err_t init_controller(void)
 lcd_config_t lcd_default_config(void)
 {
     return (lcd_config_t){
-        .shared_bus = NULL,
-        .port = I2C_NUM_0,
-        .sda = 6,
-        .scl = 7,
-        .internal_pullup = true,
         .address = LCD_ADDRESS_AUTO,
         .cols = 20,
         .rows = 4,
@@ -220,7 +214,9 @@ lcd_config_t lcd_default_config(void)
     };
 }
 
-esp_err_t lcd_init(const lcd_config_t *config)
+esp_err_t lcd_init(i2c_master_bus_handle_t *shared_bus,
+                   const i2c_master_bus_config_t *bus_config,
+                   const lcd_config_t *config)
 {
     // Não criar outros handles se já houver um LCD inicializado
     ESP_RETURN_ON_FALSE(!bus && !dev, ESP_ERR_INVALID_STATE, "LCD",
@@ -236,22 +232,17 @@ esp_err_t lcd_init(const lcd_config_t *config)
 
     cfg = *config;
 
-    // Podemos partilhar I2C com outros dispositivos (ex. MPU6050)
-    owns_bus = cfg.shared_bus == NULL;
-    if (owns_bus) {
-        i2c_master_bus_config_t b = {
-            .i2c_port = cfg.port, .sda_io_num = cfg.sda,
-            .scl_io_num = cfg.scl, .clk_source = I2C_CLK_SRC_DEFAULT,
-            .glitch_ignore_cnt = 7,
-            .flags.enable_internal_pullup = cfg.internal_pullup
-        };
-        ESP_RETURN_ON_ERROR(i2c_new_master_bus(&b, &bus), "LCD",
-                            "Failed to create I2C bus (SDA=%d, SCL=%d)", cfg.sda, cfg.scl);
-    } else {
-        bus = cfg.shared_bus;
+    // Cria o bus apenas se a aplicação ainda não tiver um handle.
+    ESP_RETURN_ON_FALSE(shared_bus && (*shared_bus || bus_config), ESP_ERR_INVALID_ARG, "LCD",
+                        "NULL I2C handle pointer or missing bus configuration");
+    if (!*shared_bus) {
+        ESP_RETURN_ON_ERROR(i2c_new_master_bus(bus_config, shared_bus), "LCD",
+                            "Failed to create I2C bus (SDA=%d, SCL=%d)",
+                            bus_config->sda_io_num, bus_config->scl_io_num);
     }
+    bus = *shared_bus;
 
-    // Em caso de erro a seguir à criação do bus, libertar os recursos
+    // Em caso de erro, libertar apenas os recursos do LCD; o bus é da aplicação.
     esp_err_t err = find_address(&cfg.address);
     if (err != ESP_OK) {
         ESP_LOGE("LCD", "LCD backpack probe failed (configured address=0x%02x): %s",
@@ -293,14 +284,12 @@ fail:
 esp_err_t lcd_deinit(void)
 {
     ready = false;
-    // Primeiro remove o dispositivo, depois o bus se nos pertencer
+    // Remove apenas o dispositivo, o bus pode estar a ser usado por outros drivers
     if (dev) {
         TRY(i2c_master_bus_rm_device(dev));
         dev = NULL;
     }
-    if (bus && owns_bus) TRY(i2c_del_master_bus(bus));
     bus = NULL;
-    owns_bus = false;
     return ESP_OK;
 }
 

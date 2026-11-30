@@ -22,17 +22,11 @@ typedef enum {
 } lcd_shift_direction_t;
 
 /**
- * @brief Configuração do LCD e da comunicação I2C
+ * @brief Configuração do LCD
  *
  * @note Driver para PCF8574/PCF8574A com ligação ao HD44780 em 4 bits.
- * @note Se shared_bus não for NULL, port, sda e scl são ignorados.
  */
 typedef struct {
-    i2c_master_bus_handle_t shared_bus; /**< Barramento existente, ou NULL para criar um */
-    i2c_port_num_t port;
-    int sda;
-    int scl;
-    bool internal_pullup; /**< Ativa os pull-ups internos se o driver criar o bus */
     uint8_t address; /**< Endereço I2C de 7 bits ou LCD_ADDRESS_AUTO */
     unsigned cols; /**< Numero de colunas (até 40 para 2 linhas, 20 para 4) */
     unsigned rows; /**< 2 ou 4 linhas físicas */
@@ -44,21 +38,29 @@ typedef struct {
     bool entry_shift; /**< Desloca display automaticamente durante a escrita */
 } lcd_config_t;
 
-/** @brief Retorna a config inicial para o LCD 20x4 do projeto (GPIO 6 e 7) */
+/** @brief Retorna a config inicial para o LCD 20x4 do projeto */
 lcd_config_t lcd_default_config(void);
 
 /**
  * @brief Inicializa o I2C, encontra o LCD e configura o display
  *
- * @param config Config a aplicar
+ * @param[in,out] shared_bus Pointer para o handle I2C da aplicação (NULL inicial ou handle válido).
+ * @param bus_config Config do bus (port, SDA, SCL, pull-ups, etc.). Pode ser NULL se o bus já existir.
+ * @param config Config do LCD a aplicar
+ * @note Se *shared_bus for NULL, cria o bus e guarda o handle na variável da aplicação.
+ * O bus pertence à aplicação, mesmo que a inicialização do LCD falhe depois de o criar.
+ * Libertar os dispositivos antes de chamar i2c_del_master_bus() e colocar o handle a NULL.
+ * Inicializar e libertar os drivers sequencialmente.
  * @return ESP_OK se tudo bem, ESP_ERR_NOT_FOUND se não encontrar LCD, senão erro
  * @note Suporta um LCD de cada vez. Chamar as funções do driver por uma task
  * ou proteger as operações completas com um mutex externo.
  */
-esp_err_t lcd_init(const lcd_config_t *config);
+esp_err_t lcd_init(i2c_master_bus_handle_t *shared_bus,
+                   const i2c_master_bus_config_t *bus_config,
+                   const lcd_config_t *config);
 
 /**
- * @brief Liberta o dispositivo I2C e o barramento se foi criado por este driver
+ * @brief Liberta o dispositivo I2C do LCD, sem libertar o bus partilhado
  *
  * @return ESP_OK se tudo bem, senão erro
  * @note Não apaga o LCD nem desliga a alimentação.
