@@ -1,18 +1,16 @@
 #include "radio.h"
 #include "esp_check.h"
 #include "esp_wifi.h"
-#include "esp_netif.h"
 #include "esp_event.h"
 #include "esp_now.h"
 #include "nvs_flash.h"
 
 esp_err_t radio_init(void)
 {
-    // Inicializa o NVS utilizado pelo driver WiFi, sem apagar dados existentes
+    // Inicializa o NVS usado pelo driver WiFi e pela calibração RF
+    // WIFI_STORAGE_RAM não desativa o armazenamento de dados de calibração
     ESP_RETURN_ON_ERROR(nvs_flash_init(), "RADIO", "Failed to initialize NVS");
 
-    // Inicializa a infraestrutura de rede do ESP-IDF
-    ESP_RETURN_ON_ERROR(esp_netif_init(), "RADIO", "Failed to initialize ESP-NETIF");
     // Cria o event loop para os eventos do sistema (WiFi, etc.)
     ESP_RETURN_ON_ERROR(esp_event_loop_create_default(), "RADIO", "Failed to create default event loop");
 
