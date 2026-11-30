@@ -1,2 +1,41 @@
 Documentation:
   CommentFormat: Doxygen
+
+# Os componentes partilhados usam a compilation database do respetivo teste.
+# Gerar build.clang na raiz do teste, não na pasta do componente.
+---
+If:
+  PathMatch: codigo/components/buttons/.*
+CompileFlags:
+  CompilationDatabase: codigo/test_buttons/build.clang
+
+---
+If:
+  PathMatch: codigo/components/joystick/.*
+CompileFlags:
+  CompilationDatabase: codigo/test_joystick/build.clang
+
+---
+If:
+  PathMatch: codigo/components/lcd/.*
+CompileFlags:
+  CompilationDatabase: codigo/test_lcd/build.clang
+
+---
+If:
+  PathMatch: codigo/components/mpu6050/.*
+CompileFlags:
+  CompilationDatabase: codigo/test_mpu6050/build.clang
+
+---
+If:
+  PathMatch: codigo/components/radio/.*
+# TX e RX usam o mesmo driver; usamos a config do TX como referência.
+CompileFlags:
+  CompilationDatabase: codigo/test_espnow_tx/build.clang
+
+---
+If:
+  PathMatch: codigo/components/servo/.*
+CompileFlags:
+  CompilationDatabase: codigo/test_servo/build.clang

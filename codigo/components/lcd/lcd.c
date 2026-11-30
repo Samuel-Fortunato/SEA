@@ -62,7 +62,11 @@ static esp_err_t transmit(const uint8_t *bytes, size_t len)
     esp_err_t err = i2c_master_transmit(dev, bytes, len, 100);
     // Se falhar a meio de um pulso/nibble podemos perder a sincronização
     // É necessário fazer deinit e init antes de voltar a usar o LCD
-    if (err != ESP_OK) ready = false;
+    if (err != ESP_OK) {
+        ready = false;
+        ESP_LOGE("LCD", "I2C write to backpack 0x%02x failed: %s; reinitialize LCD before use",
+                 (unsigned)cfg.address, esp_err_to_name(err));
+    }
     return err;
 }
 
@@ -219,12 +223,16 @@ lcd_config_t lcd_default_config(void)
 esp_err_t lcd_init(const lcd_config_t *config)
 {
     // Não criar outros handles se já houver um LCD inicializado
-    if (bus || dev) return ESP_ERR_INVALID_STATE;
+    ESP_RETURN_ON_FALSE(!bus && !dev, ESP_ERR_INVALID_STATE, "LCD",
+                        "LCD already initialized or resources still allocated; call lcd_deinit first");
     if (!config || (config->rows != 2 && config->rows != 4) ||
         config->cols == 0 || config->cols > 80 / config->rows ||
         !valid_entry(config->entry_direction) ||
         (config->address != LCD_ADDRESS_AUTO && !valid_address(config->address)))
+    {
+        ESP_LOGE("LCD", "Invalid LCD configuration (check dimensions, I2C address and entry direction)");
         return ESP_ERR_INVALID_ARG;
+    }
 
     cfg = *config;
 
@@ -237,14 +245,19 @@ esp_err_t lcd_init(const lcd_config_t *config)
             .glitch_ignore_cnt = 7,
             .flags.enable_internal_pullup = cfg.internal_pullup
         };
-        TRY(i2c_new_master_bus(&b, &bus));
+        ESP_RETURN_ON_ERROR(i2c_new_master_bus(&b, &bus), "LCD",
+                            "Failed to create I2C bus (SDA=%d, SCL=%d)", cfg.sda, cfg.scl);
     } else {
         bus = cfg.shared_bus;
     }
 
     // Em caso de erro a seguir à criação do bus, libertar os recursos
     esp_err_t err = find_address(&cfg.address);
-    if (err != ESP_OK) goto fail;
+    if (err != ESP_OK) {
+        ESP_LOGE("LCD", "LCD backpack probe failed (configured address=0x%02x): %s",
+                 (unsigned)cfg.address, esp_err_to_name(err));
+        goto fail;
+    }
 
     printf("LCD backpack address: 0x%02x\n", (unsigned)cfg.address);
     // PCF8574 usa Standard-mode (100 kHz)
@@ -254,10 +267,17 @@ esp_err_t lcd_init(const lcd_config_t *config)
         .scl_speed_hz = 100000
     };
     err = i2c_master_bus_add_device(bus, &d, &dev);
-    if (err != ESP_OK) goto fail;
+    if (err != ESP_OK) {
+        ESP_LOGE("LCD", "Failed to add I2C device at 0x%02x: %s",
+                 (unsigned)cfg.address, esp_err_to_name(err));
+        goto fail;
+    }
 
     err = init_controller();
-    if (err != ESP_OK) goto fail;
+    if (err != ESP_OK) {
+        ESP_LOGE("LCD", "Failed to initialize HD44780 controller: %s", esp_err_to_name(err));
+        goto fail;
+    }
 
     ready = true;
     return ESP_OK;
@@ -286,7 +306,7 @@ esp_err_t lcd_deinit(void)
 
 esp_err_t lcd_clear(void)
 {
-    if (!ready) return ESP_ERR_INVALID_STATE;
+    ESP_RETURN_ON_FALSE(ready, ESP_ERR_INVALID_STATE, "LCD", "LCD not ready; initialize or reinitialize first");
     TRY(command(LCD_CMD_CLEAR));
     // Clear força incremento do endereço (I/D=1), pelo que repomos o entry mode
     return command(entry_command(cfg.entry_direction, cfg.entry_shift));
@@ -294,14 +314,16 @@ esp_err_t lcd_clear(void)
 
 esp_err_t lcd_home(void)
 {
-    if (!ready) return ESP_ERR_INVALID_STATE;
+    ESP_RETURN_ON_FALSE(ready, ESP_ERR_INVALID_STATE, "LCD", "LCD not ready; initialize or reinitialize first");
     return command(LCD_CMD_HOME);
 }
 
 esp_err_t lcd_set_cursor(unsigned row, unsigned col)
 {
-    if (!ready) return ESP_ERR_INVALID_STATE;
-    if (row >= cfg.rows || col >= cfg.cols) return ESP_ERR_INVALID_ARG;
+    ESP_RETURN_ON_FALSE(ready, ESP_ERR_INVALID_STATE, "LCD", "LCD not ready; initialize or reinitialize first");
+    ESP_RETURN_ON_FALSE(row < cfg.rows && col < cfg.cols, ESP_ERR_INVALID_ARG, "LCD",
+                        "Cursor position (%u, %u) outside display (%u rows, %u columns)",
+                        row, col, (unsigned)cfg.rows, (unsigned)cfg.cols);
 
     // DDRAM organizada em 2 linhas internas de 40 carateres
     // Num LCD 20x4 os offsets das linhas são 0x00, 0x40, 0x14, 0x54
@@ -311,7 +333,7 @@ esp_err_t lcd_set_cursor(unsigned row, unsigned col)
 
 esp_err_t lcd_set_display(bool display, bool cursor, bool blink)
 {
-    if (!ready) return ESP_ERR_INVALID_STATE;
+    ESP_RETURN_ON_FALSE(ready, ESP_ERR_INVALID_STATE, "LCD", "LCD not ready; initialize or reinitialize first");
     TRY(command(display_command(display, cursor, blink)));
     cfg.display = display;
     cfg.cursor = cursor;
@@ -321,7 +343,7 @@ esp_err_t lcd_set_display(bool display, bool cursor, bool blink)
 
 esp_err_t lcd_set_backlight(bool enabled)
 {
-    if (!ready) return ESP_ERR_INVALID_STATE;
+    ESP_RETURN_ON_FALSE(ready, ESP_ERR_INVALID_STATE, "LCD", "LCD not ready; initialize or reinitialize first");
 
     // Muda apenas o estado do BL, sem gerar pulso no enable
     uint8_t v = enabled ? PCF_BACKLIGHT : 0;
@@ -332,8 +354,8 @@ esp_err_t lcd_set_backlight(bool enabled)
 
 esp_err_t lcd_set_entry_mode(lcd_entry_direction_t direction, bool shift)
 {
-    if (!ready) return ESP_ERR_INVALID_STATE;
-    if (!valid_entry(direction)) return ESP_ERR_INVALID_ARG;
+    ESP_RETURN_ON_FALSE(ready, ESP_ERR_INVALID_STATE, "LCD", "LCD not ready; initialize or reinitialize first");
+    ESP_RETURN_ON_FALSE(valid_entry(direction), ESP_ERR_INVALID_ARG, "LCD", "Invalid entry direction: %d", (int)direction);
     TRY(command(entry_command(direction, shift)));
     cfg.entry_direction = direction;
     cfg.entry_shift = shift;
@@ -342,15 +364,15 @@ esp_err_t lcd_set_entry_mode(lcd_entry_direction_t direction, bool shift)
 
 esp_err_t lcd_move_cursor(lcd_shift_direction_t direction)
 {
-    if (!ready) return ESP_ERR_INVALID_STATE;
-    if (!valid_shift(direction)) return ESP_ERR_INVALID_ARG;
+    ESP_RETURN_ON_FALSE(ready, ESP_ERR_INVALID_STATE, "LCD", "LCD not ready; initialize or reinitialize first");
+    ESP_RETURN_ON_FALSE(valid_shift(direction), ESP_ERR_INVALID_ARG, "LCD", "Invalid shift direction: %d", (int)direction);
     return command(LCD_CMD_SHIFT | (direction == LCD_SHIFT_RIGHT ? LCD_SHIFT_R : 0));
 }
 
 esp_err_t lcd_shift_display(lcd_shift_direction_t direction)
 {
-    if (!ready) return ESP_ERR_INVALID_STATE;
-    if (!valid_shift(direction)) return ESP_ERR_INVALID_ARG;
+    ESP_RETURN_ON_FALSE(ready, ESP_ERR_INVALID_STATE, "LCD", "LCD not ready; initialize or reinitialize first");
+    ESP_RETURN_ON_FALSE(valid_shift(direction), ESP_ERR_INVALID_ARG, "LCD", "Invalid shift direction: %d", (int)direction);
     // S/C=1 para deslocar todo o display, sem alterar a DDRAM
     return command(LCD_CMD_SHIFT | LCD_SHIFT_SCREEN |
         (direction == LCD_SHIFT_RIGHT ? LCD_SHIFT_R : 0));
@@ -358,8 +380,8 @@ esp_err_t lcd_shift_display(lcd_shift_direction_t direction)
 
 esp_err_t lcd_write_bytes(const uint8_t *bytes, size_t len)
 {
-    if (!ready) return ESP_ERR_INVALID_STATE;
-    if (!bytes && len) return ESP_ERR_INVALID_ARG;
+    ESP_RETURN_ON_FALSE(ready, ESP_ERR_INVALID_STATE, "LCD", "LCD not ready; initialize or reinitialize first");
+    ESP_RETURN_ON_FALSE(bytes || !len, ESP_ERR_INVALID_ARG, "LCD", "NULL byte buffer with nonzero length");
     for (size_t i = 0; i < len; i++) {
         TRY(data(bytes[i]));
     }
@@ -368,16 +390,16 @@ esp_err_t lcd_write_bytes(const uint8_t *bytes, size_t len)
 
 esp_err_t lcd_write(const char *text)
 {
-    if (!ready) return ESP_ERR_INVALID_STATE;
-    if (!text) return ESP_ERR_INVALID_ARG;
+    ESP_RETURN_ON_FALSE(ready, ESP_ERR_INVALID_STATE, "LCD", "LCD not ready; initialize or reinitialize first");
+    ESP_RETURN_ON_FALSE(text, ESP_ERR_INVALID_ARG, "LCD", "NULL text pointer");
     // Envia tudo até ao terminador da string (não envia o próprio terminador)
     return lcd_write_bytes((const uint8_t *)text, strlen(text));
 }
 
 esp_err_t lcd_line(unsigned row, const char *text)
 {
-    if (!ready) return ESP_ERR_INVALID_STATE;
-    if (row >= cfg.rows || !text) return ESP_ERR_INVALID_ARG;
+    ESP_RETURN_ON_FALSE(ready, ESP_ERR_INVALID_STATE, "LCD", "LCD not ready; initialize or reinitialize first");
+    ESP_RETURN_ON_FALSE(row < cfg.rows && text, ESP_ERR_INVALID_ARG, "LCD", "Invalid line row %u or NULL text pointer", row);
 
     // Para escrever uma linha inteira queremos avançar da esquerda para a direita
     // sem deslocar o display, mesmo que o utilizador tenha outro entry mode
@@ -396,10 +418,12 @@ esp_err_t lcd_line(unsigned row, const char *text)
 
 esp_err_t lcd_create_char(unsigned slot, const uint8_t pixels[8])
 {
-    if (!ready) return ESP_ERR_INVALID_STATE;
-    if (slot >= LCD_CUSTOM_CHARS || !pixels) return ESP_ERR_INVALID_ARG;
+    ESP_RETURN_ON_FALSE(ready, ESP_ERR_INVALID_STATE, "LCD", "LCD not ready; initialize or reinitialize first");
+    ESP_RETURN_ON_FALSE(slot < LCD_CUSTOM_CHARS && pixels, ESP_ERR_INVALID_ARG, "LCD",
+                        "Invalid custom character slot %u or NULL pixel buffer", slot);
     for (unsigned i = 0; i < 8; i++) {
-        if (pixels[i] > 0x1F) return ESP_ERR_INVALID_ARG;
+        ESP_RETURN_ON_FALSE(pixels[i] <= 0x1F, ESP_ERR_INVALID_ARG, "LCD",
+                            "Custom character row %u exceeds 5 bits (0x%02x)", i, (unsigned)pixels[i]);
     }
 
     // Cada caráter ocupa 8 endereços na CGRAM, 1 byte por linha de 5 pixels

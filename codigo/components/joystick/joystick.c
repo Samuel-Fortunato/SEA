@@ -1,4 +1,5 @@
 #include "joystick.h"
+#include "esp_check.h"
 #include "esp_adc/adc_oneshot.h"
 
 #define CAL_STEP 10
@@ -13,14 +14,13 @@ esp_err_t joystick_init(void)
 {
 	// Config ADC and channels
 	adc_oneshot_unit_init_cfg_t adc_config = { .unit_id = ADC_UNIT_1 };
-	esp_err_t err = adc_oneshot_new_unit(&adc_config, &adc);
-	if (err != ESP_OK) return err;
+	ESP_RETURN_ON_ERROR(adc_oneshot_new_unit(&adc_config, &adc), "JOYSTICK", "Failed to initialize ADC unit 1");
 	adc_oneshot_chan_cfg_t chan_config = {
 		.atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_12
 	};
 	for (int i = 0; i < 4; i++) {
-		err = adc_oneshot_config_channel(adc, channels[i], &chan_config);
-		if (err != ESP_OK) return err;
+		ESP_RETURN_ON_ERROR(adc_oneshot_config_channel(adc, channels[i], &chan_config),
+							"JOYSTICK", "Failed to configure ADC channel %d (axis %d)", channels[i], i);
 	}
 	return ESP_OK;
 }
@@ -30,8 +30,8 @@ esp_err_t joystick_read(int values[4])
 	// for i in arraylen(channels)
 	for (int i = 0; i < (sizeof channels / sizeof channels[0]); i++) {
 		// Faz leitura e coloca em values[i]
-		esp_err_t err = adc_oneshot_read(adc, channels[i], &values[i]);
-		if (err != ESP_OK) return err;
+		ESP_RETURN_ON_ERROR(adc_oneshot_read(adc, channels[i], &values[i]),
+							"JOYSTICK", "Failed to read ADC channel %d (axis %d)", channels[i], i);
 	}
 	return ESP_OK;
 }

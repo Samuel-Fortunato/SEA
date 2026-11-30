@@ -11,7 +11,11 @@
 
 // Info guardada na queue: MAC do TX, contador recebido e RSSI em dBm
 // Apenas o contador é enviado pelo TX, o resto vem do driver WiFi
-typedef struct { uint8_t mac[6]; uint32_t seq; int rssi; } packet_t;
+typedef struct {
+	uint8_t mac[6];
+	uint32_t seq;
+	int rssi;
+} my_packet_t;
 static QueueHandle_t queue;
 
 /**
@@ -22,41 +26,41 @@ static QueueHandle_t queue;
  * @param len Numero de bytes recebidos
  * @note Corre na task do WiFi, não deve bloquear
  */
-static void received(const esp_now_recv_info_t *info, const uint8_t *data, int len)
+static void received_callback(const esp_now_recv_info_t *info, const uint8_t *data, int len)
 {
-    // Ignora pacotes sem info de receção ou que não tenham os 4 bytes esperados
-    if (!info || len != sizeof(uint32_t)) return;
+	// Ignora pacotes sem info de receção ou que não tenham os 4 bytes esperados
+	if (!info || len != sizeof(uint32_t)) return;
 
-    packet_t p = {0};
-    // Copia a info e os dados porque os ponteiros são válidos durante o callback
-    memcpy(p.mac, info->src_addr, 6);
-    memcpy(&p.seq, data, sizeof(p.seq));
-    // Intensidade do sinal recebido, 0 se não houver info do rádio
-    p.rssi = info->rx_ctrl ? info->rx_ctrl->rssi : 0;
+	my_packet_t pacote = {0};
+	// Copia a info e os dados porque os ponteiros são válidos durante o callback
+	memcpy(pacote.mac, info->src_addr, 6);
+	memcpy(&pacote.seq, data, sizeof(pacote.seq));
+	// Intensidade do sinal recebido, 0 se não houver info do rádio
+	pacote.rssi = info->rx_ctrl ? info->rx_ctrl->rssi : 0;
 
-    // Passa o pacote para o main processar, sem bloquear a task do WiFi
-    // Se a queue estiver cheia, perde-se o pacote
-    xQueueSend(queue, &p, 0);
+	// Passa o pacote para o main processar, sem bloquear a task do WiFi
+	// Se a queue estiver cheia, perde-se o pacote
+	xQueueSend(queue, &pacote, 0);
 }
 void app_main(void)
 {
-    // Queue para 10 pacotes, criada antes de registar o callback
-    queue = xQueueCreate(10, sizeof(packet_t));
-    if (!queue) ESP_ERROR_CHECK(ESP_ERR_NO_MEM);
-    ESP_ERROR_CHECK(radio_init());
-    // Regista a função que vai ser chamada sempre que chegar um pacote
-    ESP_ERROR_CHECK(esp_now_register_recv_cb(received));
-    puts("RX waiting on channel 1");
+	// Queue para 10 pacotes, criada antes de registar o callback
+	queue = xQueueCreate(10, sizeof(my_packet_t));
+	if (!queue) ESP_ERROR_CHECK(ESP_ERR_NO_MEM);
+	ESP_ERROR_CHECK(radio_init());
+	// Regista a função que vai ser chamada sempre que chegar um pacote
+	ESP_ERROR_CHECK(esp_now_register_recv_cb(received_callback));
+	puts("RX waiting on channel 1");
 
-    // Conta os pacotes processados pelo main (não é o contador do TX)
-    uint32_t count = 0;
-    while (1) {
-        packet_t p;
-        // Espera até 3 segundos por um pacote e retira-o da queue
-        if (xQueueReceive(queue, &p, pdMS_TO_TICKS(3000))) {
-            // Compara seq e count para identificar possíveis pacotes perdidos
-            printf("RX seq=%" PRIu32 " count=%" PRIu32 " RSSI=%d dBm from %02x:%02x:%02x:%02x:%02x:%02x\n",
-                p.seq, ++count, p.rssi, p.mac[0], p.mac[1], p.mac[2], p.mac[3], p.mac[4], p.mac[5]);
-        } else puts("No packets received in 3 s");
-    }
+	// Conta os pacotes processados pelo main (não é o contador do TX)
+	uint32_t count = 0;
+	while (1) {
+		my_packet_t pacote;
+		// Espera até 3 segundos por um pacote e retira-o da queue
+		if (xQueueReceive(queue, &pacote, pdMS_TO_TICKS(3000))) {
+			// Compara seq e count para identificar possíveis pacotes perdidos
+			printf("RX seq=%" PRIu32 " count=%" PRIu32 " RSSI=%d dBm from %02x:%02x:%02x:%02x:%02x:%02x\n",
+					 pacote.seq, ++count, pacote.rssi, pacote.mac[0], pacote.mac[1], pacote.mac[2], pacote.mac[3], pacote.mac[4], pacote.mac[5]);
+		} else puts("No packets received in 3 s");
+	}
 }
