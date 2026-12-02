@@ -1,41 +1,58 @@
+# Ignorar apenas na análise do clangd as opções de geração de código do GCC.
+# A compilação do firmware mantém todas as opções originais do ESP-IDF.
+CompileFlags:
+  Remove:
+    - -fno-shrink-wrap
+    - -fstrict-volatile-bitfields
+    - -fno-tree-switch-conversion
+# FreeRTOS.h é obrigatório antes de task.h, mesmo sem símbolos usados diretamente.
+Diagnostics:
+  Includes:
+    IgnoreHeader: 'freertos/FreeRTOS\.h'
 Documentation:
   CommentFormat: Doxygen
 
 # Os componentes partilhados usam a compilation database do respetivo teste.
-# Gerar build.clang na raiz do teste, não na pasta do componente.
+# Executar idf.py build ou idf.py reconfigure na raiz do teste.
 ---
 If:
   PathMatch: codigo/components/buttons/.*
 CompileFlags:
-  CompilationDatabase: codigo/test_buttons/build.clang
+  CompilationDatabase: codigo/test_buttons/build
 
 ---
 If:
   PathMatch: codigo/components/joystick/.*
 CompileFlags:
-  CompilationDatabase: codigo/test_joystick/build.clang
+  CompilationDatabase: codigo/test_joystick/build
 
 ---
 If:
   PathMatch: codigo/components/lcd/.*
 CompileFlags:
-  CompilationDatabase: codigo/test_lcd/build.clang
+  CompilationDatabase: codigo/test_lcd/build
 
 ---
 If:
   PathMatch: codigo/components/mpu6050/.*
 CompileFlags:
-  CompilationDatabase: codigo/test_mpu6050/build.clang
+  CompilationDatabase: codigo/test_mpu6050/build
 
 ---
 If:
   PathMatch: codigo/components/radio/.*
 # TX e RX usam o mesmo driver; usamos a config do TX como referência.
 CompileFlags:
-  CompilationDatabase: codigo/test_espnow_tx/build.clang
+  CompilationDatabase: codigo/test_espnow_tx/build
 
 ---
 If:
   PathMatch: codigo/components/servo/.*
 CompileFlags:
-  CompilationDatabase: codigo/test_servo/build.clang
+  CompilationDatabase: codigo/test_servo/build
+
+---
+If:
+  PathMatch: codigo/components/push_button/.*
+CompileFlags:
+  CompilationDatabase: codigo/test_push_button/build

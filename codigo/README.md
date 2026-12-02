@@ -69,7 +69,7 @@ idf.py build
 idf.py -p /dev/ttyACM0 flash monitor
 ```
 
-O target ESP32-C6 está definido nos `sdkconfig.defaults`. O porto série pode variar (por exemplo, /dev/ttyUSB0); Ctrl+] sai do monitor. Usar GCC para o firmware; o `build.clang` é reservado à compilation database do clangd.
+O target ESP32-C6 está definido nos `sdkconfig.defaults`. O porto série pode variar (por exemplo, /dev/ttyUSB0); Ctrl+] sai do monitor. O GCC compila o firmware e gera `build/compile_commands.json`, também usado pelo clangd. Para gerar apenas a compilation database, executar `idf.py reconfigure`. No clangd, usar `--query-driver` com o caminho do compilador `riscv32-esp-elf-gcc` (e `riscv32-esp-elf-g++` para C++); o ficheiro `.clangd` na raiz ignora as opções específicas do GCC apenas durante a análise.
 
 ESP-NOW: gravar TX numa placa e RX noutra. Ambas devem usar o mesmo canal (1 por default nos testes). O canal, power saving e potência máxima de transmissão são argumentos de `radio_init()`. O teste usa broadcast e não requer MAC manual. A confirmação de receção é a mensagem no monitor RX, não o enqueue TX.
 
