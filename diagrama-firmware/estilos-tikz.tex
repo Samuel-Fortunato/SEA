@@ -1,0 +1,39 @@
+% Estilos do diagrama de tasks SEA.
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usetikzlibrary{arrows.meta,positioning,backgrounds,calc}
+\definecolor{seaInk}{HTML}{23354A}
+\definecolor{seaBlue}{HTML}{245C91}
+\definecolor{seaTeal}{HTML}{15664F}
+\definecolor{seaGold}{HTML}{95570B}
+\definecolor{seaGray}{HTML}{596573}
+\definecolor{seaViolet}{HTML}{75428B}
+\definecolor{seaResource}{HTML}{95501A}
+\definecolor{seaCallback}{HTML}{963C5B}
+\definecolor{seaHardware}{HTML}{775B00}
+\tikzset{
+  every node/.style={font=\sffamily\small,text=seaInk},
+  block/.style={draw=seaInk,line width=.9pt,fill=white,rounded corners=3pt,
+    align=center,minimum height=1.1cm,text width=2.95cm,inner sep=5pt},
+  core/.style={block,draw=seaTeal,fill=seaTeal!23},
+  queue/.style={block,draw=seaBlue,fill=seaBlue!20,rounded corners=0pt},
+  memory/.style={block,draw=seaViolet,fill=seaViolet!22},
+  radio/.style={block,draw=seaCallback,fill=seaCallback!20},
+  resource/.style={block,draw=seaResource,fill=orange!25},
+  hardware/.style={block,draw=seaHardware,fill=yellow!30},
+  pending/.style={block,dashed,draw=seaGray,fill=seaGray!10},
+  frame/.style={draw=seaInk!40,fill=seaInk!3,rounded corners=5pt,line width=.7pt},
+  flow/.style={-{Latex[length=2.1mm]},draw=seaInk,line width=.85pt},
+  link/.style={flow,draw=seaBlue,line width=1.5pt},
+  io/.style={flow,draw=seaTeal},
+  both/.style={{Latex[length=2.1mm]}-{Latex[length=2.1mm]},draw=seaInk,line width=.85pt},
+  optional/.style={flow,dashed,draw=seaGray},
+  tag/.style={font=\sffamily\scriptsize,text=seaInk,inner sep=1pt,align=center},
+  group title/.style={font=\sffamily\bfseries\large,text=seaInk,anchor=south west,inner sep=3pt},
+  heading/.style={font=\sffamily\bfseries\Large,anchor=west},
+  note/.style={font=\sffamily\footnotesize,text=seaGray,anchor=west,align=left},
+  legend title/.style={font=\sffamily\bfseries,anchor=west},
+  legend box/.style={font=\sffamily\footnotesize\bfseries,text width=2.65cm,
+    minimum height=.65cm,inner sep=3pt}
+}

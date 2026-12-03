@@ -1,0 +1,119 @@
+% Arquitetura concorrente proposta para o firmware final SEA.
+% Compilar com latexmk diagrama-tasks.tex.
+\documentclass[tikz,border=8pt]{standalone}
+\input{estilos-tikz}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[heading] at (-6.2,6.65) {Arquitetura de tasks do sistema};
+\node[note] at (-6.2,6.15) {Controlo remoto PWM configurável --- organização proposta em FreeRTOS};
+
+% Periféricos físicos do TX, fora da envolvente do firmware.
+\node[hardware] (joy) at (-4.5,4) {\textbf{2 joysticks}\\4 eixos ADC};
+\node[hardware] (mpu) at (-4.5,1.6) {\textbf{MPU-6050}\\Acelerómetro e giroscópio};
+\node[hardware] (lcd) at (-4.5,-1.6) {\textbf{LCD 20$\times$4}\\PCF8574};
+\node[pending] (buttons) at (-4.5,-3.9) {\textbf{5 botões}\\Eventos};
+
+% Driver I2C: recurso comum, sem task própria.
+\node[resource,text width=3.35cm] (i2c) at (0,0)
+  {\textbf{Driver I2C master}\\Bus partilhado\\Semáforo interno\\\footnotesize ESP-IDF};
+
+% TX: aquisição, interface e transmissão periódica.
+\node[core,text width=3.45cm] (adc) at (4.8,4)
+  {\textbf{Task joysticks}\\Amostragem e filtragem\\\footnotesize Periódica};
+\node[core,text width=3.45cm] (imu) at (4.8,1.6)
+  {\textbf{Task IMU}\\Leitura e inclinação\\\footnotesize Periódica};
+\node[core,text width=3.45cm] (ui) at (4.8,-1.6)
+  {\textbf{Task interface}\\Menu e configuração\\\footnotesize Eventos / refrescamento};
+
+\node[queue,text width=2.95cm] (qadc) at (9.85,4)
+  {\textbf{Queue ADC [1]}\\Última amostra};
+\node[queue,text width=2.95cm] (qimu) at (9.85,1.6)
+  {\textbf{Queue IMU [1]}\\Última amostra};
+\node[memory,text width=2.95cm] (cfg) at (9.85,-1.6)
+  {\textbf{Configuração}\\Modo e parâmetros\\Protegida por mutex};
+
+\node[core,text width=3.85cm,minimum height=2.45cm] (send) at (15.25,1.6)
+  {\textbf{Task transmissão}\\Calibração e seleção\\da fonte de controlo\\Construção da trama\\\footnotesize Periódica};
+
+% RX: callback, queue e task de aplicação.
+\node[radio,text width=3.85cm] (cb) at (22.5,1.6)
+  {\textbf{Callback ESP-NOW}\\Task Wi-Fi (ESP-IDF)\\\footnotesize Cópia sem bloqueio};
+\node[queue,text width=3.85cm] (qrx) at (22.5,-.65)
+  {\textbf{Queue RX}\\Tramas recebidas};
+\node[core,text width=3.85cm] (act) at (22.5,-3.5)
+  {\textbf{Task atuação}\\Validação, curvas e mistura\\Centro, inversão e limites\\\footnotesize Espera por trama};
+\node[memory,text width=3.1cm] (nvs) at (28.2,-.65)
+  {\textbf{NVS / Flash}\\Parâmetros persistentes};
+\node[hardware,text width=3.1cm] (pwm) at (28.2,-3.5)
+  {\textbf{LEDC}\\4 canais PWM a 50 Hz\\\footnotesize Hardware autónomo};
+\node[hardware,text width=3.1cm] (servos) at (28.2,-6.15)
+  {\textbf{4 servos SG90}\\Atuação mecânica};
+
+% Envolventes alinhadas; espaço livre reservado para a ligação rádio.
+\begin{scope}[on background layer]
+  \draw[frame] (-2.05,-4.75) rectangle (17.55,5.1);
+  \draw[frame] (20.15,-4.75) rectangle (30.15,5.1);
+\end{scope}
+\node[group title] at (-2.05,5.1) {TX --- ESP32-C6};
+\node[group title] at (20.15,5.1) {RX --- ESP32-C6};
+
+% Aquisição ADC e eventos.
+\draw[io] (joy.east) -- (adc.west);
+\draw[optional] (buttons.east) -- (4.8,-3.9) -- (ui.south);
+
+% I2C: trajetos em pistas independentes, sem setas sobre os blocos.
+\draw[both,draw=seaGold] (mpu.east) -- (-2.45,1.6)
+  |- ([yshift=.35cm]i2c.west);
+\draw[io,draw=seaGold] ([yshift=-.35cm]i2c.west) -- (-2.45,-.35)
+  |- (lcd.east);
+\draw[both,draw=seaGold] ([yshift=.35cm]i2c.east) -- (2.45,.35)
+  |- (imu.west);
+\draw[io,draw=seaGold] (ui.west) -- (2.45,-1.6)
+  |- ([yshift=-.35cm]i2c.east);
+
+% Comunicação entre tasks.
+\draw[flow] (adc.east) -- (qadc.west)
+  node[midway,above=3pt,tag] {Overwrite};
+\draw[flow] (imu.east) -- (qimu.west)
+  node[midway,above=3pt,tag] {Overwrite};
+\draw[flow] (qadc.east) -- (12.55,4) |- ([yshift=.75cm]send.west);
+\node[tag] at (12.2,4.27) {Peek};
+\draw[flow] (qimu.east) -- (send.west)
+  node[midway,above=3pt,tag] {Peek};
+\draw[both,draw=seaViolet] (ui.east) -- (cfg.west);
+\draw[flow,draw=seaViolet] (cfg.east) -| (send.south);
+\node[tag] at (13.55,-1.28) {Cópia da configuração};
+
+% Ligação entre dispositivos: etiquetas no corredor dedicado.
+\draw[link] (send.east) -- (cb.west);
+\node[tag,font=\sffamily\small\bfseries,text=seaBlue] at (18.875,1.94) {ESP-NOW};
+\node[tag] at (18.875,1.13) {Comandos\\e parâmetros};
+
+% Processamento no RX.
+\draw[flow] (cb.south) -- (qrx.north)
+  node[midway,right=4pt,tag] {Envio sem bloqueio};
+\draw[flow] (qrx.south) -- (act.north)
+  node[midway,right=4pt,tag] {Receção bloqueante};
+\draw[both,draw=seaViolet] ([yshift=.4cm]act.east) -- (25.15,-3.1)
+  |- (nvs.west);
+\draw[flow] ([yshift=-.35cm]act.east) -- ([yshift=-.35cm]pwm.west);
+\node[tag] at (25.35,-4.22) {\texttt{servo\_set\_us}};
+\draw[io] (pwm.south) -- (servos.north)
+  node[midway,right=4pt,tag] {PWM $\times$4};
+
+% Legenda com preenchimentos, contornos e categorias bem distintos.
+\node[legend title] at (-6.2,-5.7) {Legenda};
+\node[core,legend box] at (-4.65,-6.55) {Task};
+\node[queue,legend box] at (-1.35,-6.55) {Queue};
+\node[memory,legend box] at (1.95,-6.55) {Estado / NVS};
+\node[radio,legend box] at (5.25,-6.55) {Callback};
+\node[resource,legend box] at (8.55,-6.55) {Driver partilhado};
+\node[hardware,legend box] at (11.85,-6.55) {Hardware};
+\node[pending,legend box] at (15.15,-6.55) {A definir};
+
+\node[note] at (-6.2,-7.95)
+  {Proposta para o firmware integrado; os testes atuais são independentes.\\
+   Períodos, prioridades, capacidade da queue RX e comportamento em perda de ligação a definir.\\
+   I2C: transferências serializadas pelo driver; inicialização dos dispositivos antes do arranque das tasks.};
+\end{tikzpicture}
+\end{document}
