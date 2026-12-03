@@ -16,12 +16,6 @@ Documentation:
 # Executar idf.py build ou idf.py reconfigure na raiz do teste.
 ---
 If:
-  PathMatch: codigo/components/buttons/.*
-CompileFlags:
-  CompilationDatabase: codigo/test_buttons/build
-
----
-If:
   PathMatch: codigo/components/joystick/.*
 CompileFlags:
   CompilationDatabase: codigo/test_joystick/build

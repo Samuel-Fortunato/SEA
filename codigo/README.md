@@ -7,7 +7,6 @@ Cada pasta `test_*` é um projeto ESP-IDF independente. Os drivers reutilizávei
 | Projeto | Ligações | Resultado esperado |
 |---|---|---|
 | test_joystick | J1 GPIO0/1; J2 GPIO2/3; 3,3 V/GND | Gráficos dos eixos filtrados e calibrados; calibração interativa pelo teclado |
-| test_buttons | GPIO19–23, cada botão para GND | Eventos press/release com pull-up e debounce (driver antigo) |
 | test_push_button | GPIO10, 11, 22, 23, 5, cada botão para GND | Eventos de pressão; simulação de landing gear, flaps e menu (driver experimental, a rever) |
 | test_mpu6050 | SDA6/SCL7, 3,3 V/GND, pull-ups 4,7 kΩ | WHO_AM_I 0x68; barras de aceleração e velocidade angular, temperatura, roll e pitch estimados |
 | test_lcd | SDA6/SCL7, 3,3 V/GND | Dez testes guiados no LCD; carregar em `n` para avançar |
