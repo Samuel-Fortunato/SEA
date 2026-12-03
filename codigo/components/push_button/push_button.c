@@ -1,144 +1,329 @@
 /*
- * push_button.c - implementação do driver de UM push button por interrupção.
- * Ver push_button.h para a descrição de como se usa.
+ * push_button.c - debounce por interrupção e máquina de estados.
  *
- * Funcionamento (Lab 3, secção 3.3):
- *   1. Cada botão gera uma interrupção no flanco descendente (quando é premido).
- *   2. A ISR (push_button_isr_handler) é curta: vê se o flanco não é bouncing e,
- *      se não for, põe o ponteiro do botão na fila push_button_queue.
- *   3. A tarefa da aplicação chama push_button_wait_press(), que tira o botão da fila,
- *      confirma que o pino continua a 0 e devolve o id do botão.
+ * Cada flanco (subida ou descida) atualiza o instante da última mudança
+ * e acorda uma tarefa FreeRTOS. A ISR não espera, não imprime e não põe
+ * flancos individuais numa fila (um único botão pode gerar muitos flancos).
+ *
+ * A tarefa confirma uma mudança quando o nível candidato é diferente
+ * do estado estável e não houve flancos durante o tempo de debounce.
+ * Só as mudanças confirmadas são enviadas para a fila da aplicação.
  */
 
-#include "push_button.h"        // interface deste driver (push_button_t, protótipos, constantes)
-#include <stddef.h>             // NULL
-#include "esp_check.h"          // macros ESP_RETURN_ON_ERROR / ESP_RETURN_ON_FALSE
-                                // (se a condição falhar: imprime a mensagem e sai da função com erro)
-#include "esp_timer.h"          // esp_timer_get_time(): tempo desde o arranque, em microssegundos
-#include "freertos/queue.h"     // filas do FreeRTOS (comunicação ISR -> tarefa), como no Lab 3
-#include "freertos/task.h"      // vTaskDelay (esperar sem gastar CPU)
+#include "push_button.h"
+#include <stddef.h>             // NULL, size_t
+#include <stdint.h>             // int64_t (tempo em microssegundos)
+#include "esp_check.h"          // ESP_RETURN_ON_ERROR / ESP_RETURN_ON_FALSE
+#include "esp_log.h"            // ESP_LOGW
+#include "esp_timer.h"          // esp_timer_get_time()
+#include "freertos/queue.h"     // fila de eventos confirmados
+#include "freertos/task.h"      // tarefa e notificações diretas
+
+#define TAG "PUSH_BUTTON"
+#define MAX_BUTTONS GPIO_NUM_MAX    // no máximo um botão por GPIO
+#define EVENT_QUEUE_LENGTH 32       // eventos confirmados em espera
+#define TASK_STACK_SIZE 3072        // tamanho da pilha em bytes (ESP-IDF)
+#define TASK_PRIORITY 5
+#define DEBOUNCE_US ((int64_t)PUSH_BUTTON_DEBOUNCE_MS * 1000)
 
 /*
- * push_button_queue
- * Fila do FreeRTOS partilhada por todos os botões. Cada elemento é um ponteiro
- * (push_button_t *) para o botão que gerou a interrupção.
- * É static: só é visível dentro deste ficheiro. Começa a NULL e é criada no
- * primeiro push_button_init().
+ * Estado interno de UM botão:
+ *   stable_pressed    - último estado confirmado e comunicado à aplicação;
+ *   candidate_pressed - nível observado que se pretende confirmar;
+ *   candidate_since_us - instante a partir do qual se conta a estabilidade;
+ *   last_edge_us      - instante do último flanco observado pela ISR.
+ *
+ * O estado candidato e o estável são usados apenas pela tarefa de debounce.
+ * last_edge_us é partilhado com a ISR e protegido por uma secção crítica.
  */
-static QueueHandle_t push_button_queue = NULL;
+typedef struct {
+    push_button_t *button;
+    bool stable_pressed;
+    bool candidate_pressed;
+    int64_t candidate_since_us;
+    int64_t last_edge_us;
+} button_state_t;
+
+/* Todos os registos são feitos antes de arrancar a tarefa de debounce. */
+static button_state_t states[MAX_BUTTONS];
+static size_t button_count;
+static QueueHandle_t event_queue;
+static TaskHandle_t debounce_task;
+static bool started;
 
 /*
- * push_button_isr_handler
- * O que faz: rotina de serviço à interrupção (ISR). Corre sempre que há um flanco
- *   descendente num pino de um botão. Ignora flancos de bouncing e põe o botão na fila.
- *   IRAM_ATTR: o código fica na RAM interna, para poder correr mesmo enquanto a
- *   flash está ocupada. Numa ISR não se pode usar printf nem esperar (Lab 3, 3.3).
- * Parâmetros:
- *   arg - o ponteiro passado em gpio_isr_handler_add(), ou seja, o push_button_t do botão
- * Devolve: nada.
+ * Protege a leitura/escrita do timestamp de 64 bits, que não é atómica
+ * num ESP32-C6 (processador de 32 bits). Também permite ler o timestamp
+ * e o nível do GPIO juntos, sem uma ISR a alterar o timestamp a meio.
  */
-static void IRAM_ATTR push_button_isr_handler(void *arg)
+static portMUX_TYPE edge_lock = portMUX_INITIALIZER_UNLOCKED;
+
+/*
+ * ISR executada em ambos os flancos do GPIO.
+ * Regista o último flanco, mesmo que seja bouncing. Uma notificação
+ * direta basta para acordar a tarefa: não precisamos de guardar todos
+ * os flancos, apenas o mais recente de cada botão.
+ *
+ * wake torna-se pdTRUE se a notificação acordar uma tarefa de maior
+ * prioridade; nesse caso pede-se uma troca de contexto ao sair da ISR.
+ */
+static void button_isr(void *arg)
 {
-    push_button_t *btn = (push_button_t *)arg;  // botão que gerou esta interrupção
-    int64_t now = esp_timer_get_time();         // instante atual em us (função segura numa ISR)
-    int64_t prev = btn->last_us;                // instante do flanco anterior deste botão
-    btn->last_us = now;                         // guarda SEMPRE o instante: enquanto houver
-                                                // bouncing, o bloqueio vai sendo prolongado
-    if (now - prev < PUSH_BUTTON_LOCKOUT_MS * 1000)
-        return;                                 // flanco muito perto do anterior = bouncing, ignora
+    button_state_t *state = arg;
 
-    // Primeiro flanco de uma série: põe o ponteiro do botão na fila.
-    // wake: o FreeRTOS põe-no a pdTRUE se este envio acordou uma tarefa
-    // com prioridade maior do que a que estava a correr.
+    portENTER_CRITICAL_ISR(&edge_lock);
+    state->last_edge_us = esp_timer_get_time();
+    portEXIT_CRITICAL_ISR(&edge_lock);
+
     BaseType_t wake = pdFALSE;
-    xQueueSendFromISR(push_button_queue, &btn, &wake);
-    if (wake)
-        portYIELD_FROM_ISR();                   // muda já para essa tarefa ao sair da ISR
+    vTaskNotifyGiveFromISR(debounce_task, &wake);
+    if (wake == pdTRUE)
+        portYIELD_FROM_ISR();
 }
 
 /*
- * push_button_init
- * O que faz: configura o pino de um botão e liga-o à ISR (ver descrição em push_button.h).
- * Passos:
- *   1. Verifica que btn não é NULL.
- *   2. Na primeira chamada: cria a fila e instala o serviço de interrupções do GPIO.
- *   3. Preenche a estrutura do botão.
- *   4. Configura o pino (entrada, pull-up, interrupção no flanco descendente).
- *   5. Regista a ISR para este pino.
+ * Converte o tempo restante em ticks, arredondando para cima.
+ * Um timeout pode terminar ligeiramente antes do prazo em microssegundos
+ * devido à fase do tick. A tarefa verifica sempre o relógio de novo,
+ * portanto nunca confirma apenas porque o timeout do FreeRTOS terminou.
  */
-esp_err_t push_button_init(push_button_t *btn, gpio_num_t pin, int id)
+static TickType_t remaining_ticks(int64_t remaining_us)
 {
-    // 1. Sem estrutura não há onde guardar o estado do botão
-    ESP_RETURN_ON_FALSE(btn != NULL, ESP_ERR_INVALID_ARG, "PUSH_BUTTON", "btn is NULL");
+    return (TickType_t)((remaining_us * configTICK_RATE_HZ + 999999) / 1000000);
+}
 
-    // 2. Só na primeira chamada (a fila ainda não existe)
-    if (push_button_queue == NULL) {
-        // Fila com espaço para 16 eventos; cada evento é um ponteiro para um botão
-        push_button_queue = xQueueCreate(16, sizeof(push_button_t *));
-        ESP_RETURN_ON_FALSE(push_button_queue != NULL, ESP_ERR_NO_MEM, "PUSH_BUTTON", "Failed to create queue");
-        // Serviço que permite ter uma ISR diferente por pino (0 = sem opções especiais)
-        esp_err_t err = gpio_install_isr_service(0);
-        // ESP_ERR_INVALID_STATE quer dizer que outro driver já o instalou: não é erro
-        ESP_RETURN_ON_FALSE(err == ESP_OK || err == ESP_ERR_INVALID_STATE, err,
-                            "PUSH_BUTTON", "Failed to install GPIO interrupt service");
+/*
+ * Atualiza a máquina de estados de UM botão.
+ * Devolve quantos ticks faltam para a próxima confirmação, ou
+ * portMAX_DELAY se não existir uma mudança por confirmar.
+ *
+ * Exemplo (estado estável = solto):
+ *   1 -> 0: candidato = premido; começa a contagem.
+ *   0 -> 1 -> 0: bouncing; o último flanco reinicia a contagem.
+ *   20 ms sem flancos: premido passa a ser o estado estável.
+ *   Enquanto estiver premido, não são enviados mais eventos.
+ *   Ao largar, aplica-se o mesmo processo no sentido inverso.
+ */
+static TickType_t update_button(button_state_t *state)
+{
+    // Capturar o timestamp e nível sem a ISR alterar os dados a meio.
+    portENTER_CRITICAL(&edge_lock);
+    bool raw_pressed = push_button_is_pressed(state->button);
+    int64_t last_edge = state->last_edge_us;
+    int64_t now = esp_timer_get_time();
+    portEXIT_CRITICAL(&edge_lock);
+
+    // Se o nível mudou, iniciar um novo candidato a partir desta leitura.
+    // Mesmo que tenha voltado ao candidato anterior entre duas leituras,
+    // a ISR registou o flanco mais recente e reinicia a contagem.
+    if (raw_pressed != state->candidate_pressed) {
+        state->candidate_pressed = raw_pressed;
+        state->candidate_since_us = now;
+    } else if (last_edge > state->candidate_since_us) {
+        state->candidate_since_us = last_edge;
     }
 
-    // 3. Preencher a estrutura ANTES de ligar a interrupção (a ISR pode correr logo a seguir)
+    // Voltou ao estado já confirmado: não existe nenhuma mudança pendente.
+    if (state->candidate_pressed == state->stable_pressed)
+        return portMAX_DELAY;
+
+    // Ainda não ficou estável durante tempo suficiente: tentar mais tarde.
+    int64_t remaining = DEBOUNCE_US - (now - state->candidate_since_us);
+    if (remaining > 0)
+        return remaining_ticks(remaining);
+
+    // O novo estado foi confirmado. Atualizar antes de enviar o evento
+    // para que um botão mantido premido não gere eventos repetidos.
+    state->stable_pressed = state->candidate_pressed;
+    push_button_event_t event = {
+        .id = state->button->id,
+        .pressed = state->stable_pressed,
+    };
+
+    // Não bloquear o debounce dos outros botões se a aplicação for lenta.
+    // Se a fila encher, perde-se este evento (não o estado do botão)
+    // e o aviso no monitor série permite detetar o problema.
+    if (xQueueSend(event_queue, &event, 0) != pdTRUE)
+        ESP_LOGW(TAG, "Event queue full; lost event for button %d", event.id);
+
+    return portMAX_DELAY;
+}
+
+/*
+ * Tarefa partilhada por todos os botões.
+ * Verifica todos os estados sem atrasos individuais e dorme até ao
+ * primeiro prazo pendente ou até uma interrupção a acordar.
+ * Sem mudanças pendentes, dorme indefinidamente: não há polling contínuo.
+ */
+static void debounce_worker(void *arg)
+{
+    (void)arg;
+
+    // A primeira notificação chega após ativar as interrupções (ou de uma ISR).
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+
+    while (true) {
+        TickType_t wait = portMAX_DELAY;
+
+        for (size_t i = 0; i < button_count; i++) {
+            TickType_t next = update_button(&states[i]);
+            if (next < wait)
+                wait = next;    // escolher o prazo mais próximo de todos
+        }
+
+        // pdTRUE limpa a contagem de notificações: basta saber que ocorreu
+        // pelo menos um flanco. Uma notificação recebida durante o ciclo
+        // fica pendente e faz esta chamada regressar imediatamente.
+        ulTaskNotifyTake(pdTRUE, wait);
+    }
+}
+
+/* Registar um botão antes de arrancar o driver (ver push_button.h). */
+esp_err_t push_button_init(push_button_t *btn, gpio_num_t pin, int id)
+{
+    ESP_RETURN_ON_FALSE(!started, ESP_ERR_INVALID_STATE, TAG,
+                        "Driver already started");
+    ESP_RETURN_ON_FALSE(btn != NULL && GPIO_IS_VALID_GPIO(pin),
+                        ESP_ERR_INVALID_ARG, TAG, "Invalid button or GPIO");
+    ESP_RETURN_ON_FALSE(button_count < MAX_BUTTONS, ESP_ERR_NO_MEM, TAG,
+                        "Too many buttons");
+
+    // Não permitir dois botões no mesmo GPIO, com o mesmo id ou estrutura.
+    for (size_t i = 0; i < button_count; i++) {
+        push_button_t *other = states[i].button;
+        ESP_RETURN_ON_FALSE(other != btn && other->pin != pin && other->id != id,
+                            ESP_ERR_INVALID_ARG, TAG, "Duplicate button");
+    }
+
+    gpio_config_t config = {
+        .pin_bit_mask = 1ULL << pin,
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = GPIO_PULLUP_ENABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,   // só ativar quando a tarefa existir
+    };
+    ESP_RETURN_ON_ERROR(gpio_config(&config), TAG, "GPIO configuration failed");
+
     btn->pin = pin;
     btn->id = id;
-    btn->last_us = 0;           // nenhum flanco visto ainda
-
-    // 4. Configuração do pino, igual ao Lab 3 (secção 3.3)
-    gpio_config_t ioCfg = {
-        .pin_bit_mask = 1ULL << pin,             // máscara de bits só com este pino
-        .mode = GPIO_MODE_INPUT,                 // pino de entrada
-        .pull_up_en = GPIO_PULLUP_ENABLE,        // pull-up interno: solto = 1
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,   // sem pull-down
-        .intr_type = GPIO_INTR_NEGEDGE           // interrupção no flanco descendente (1 -> 0 = premir)
-    };
-    ESP_RETURN_ON_ERROR(gpio_config(&ioCfg), "PUSH_BUTTON", "Failed to configure GPIO%d", pin);
-
-    // 5. Ligar este pino à ISR; o argumento passado à ISR é o próprio botão
-    ESP_RETURN_ON_ERROR(gpio_isr_handler_add(pin, push_button_isr_handler, btn),
-                        "PUSH_BUTTON", "Failed to add interrupt handler for GPIO%d", pin);
+    states[button_count++].button = btn;
     return ESP_OK;
 }
 
 /*
- * push_button_wait_press
- * O que faz: espera por uma pressão válida em qualquer botão (ver descrição em push_button.h).
- * Passos:
- *   1. Espera na fila (a tarefa fica bloqueada, o CPU fica livre para outras tarefas).
- *   2. Quando chega um botão, espera PUSH_BUTTON_CONFIRM_MS e volta a ler o pino.
- *   3. Se ainda está premido, é uma pressão real: devolve o id.
- *      Se já está solto, era bouncing ao largar: ignora e volta ao passo 1.
+ * Arranque em separado: a lista de botões fica fixa antes de a ISR e a
+ * tarefa começarem a usá-la. Assim não há alterações concorrentes à lista.
  */
-bool push_button_wait_press(int *id, TickType_t timeout)
+esp_err_t push_button_start(void)
 {
-    push_button_t *btn;         // botão recebido da fila
-    if (push_button_queue == NULL)
-        return false;           // push_button_init() nunca foi chamado
+    ESP_RETURN_ON_FALSE(!started && button_count != 0,
+                        ESP_ERR_INVALID_STATE, TAG, "Invalid driver state");
 
-    // 1. xQueueReceive devolve pdTRUE quando recebe um elemento, pdFALSE no timeout
-    while (xQueueReceive(push_button_queue, &btn, timeout) == pdTRUE) {
-        // 2. Ao largar o botão também há flancos descendentes (bouncing):
-        //    só uma pressão real continua a 0 passados PUSH_BUTTON_CONFIRM_MS.
-        vTaskDelay(pdMS_TO_TICKS(PUSH_BUTTON_CONFIRM_MS));
-        // 3. Confirmar
-        if (push_button_is_pressed(btn)) {
-            *id = btn->id;
-            return true;
-        }
+    // Outro componente pode já ter instalado o serviço de interrupções.
+    esp_err_t err = gpio_install_isr_service(0);
+    ESP_RETURN_ON_FALSE(err == ESP_OK || err == ESP_ERR_INVALID_STATE,
+                        err, TAG, "GPIO ISR service installation failed");
+
+    event_queue = xQueueCreate(EVENT_QUEUE_LENGTH, sizeof(push_button_event_t));
+    ESP_RETURN_ON_FALSE(event_queue != NULL, ESP_ERR_NO_MEM, TAG,
+                        "Event queue allocation failed");
+
+    // O nível inicial é a referência, não um evento da aplicação.
+    for (size_t i = 0; i < button_count; i++) {
+        button_state_t *state = &states[i];
+        bool pressed = push_button_is_pressed(state->button);
+        state->stable_pressed = pressed;
+        state->candidate_pressed = pressed;
+        state->candidate_since_us = esp_timer_get_time();
+        state->last_edge_us = state->candidate_since_us;
     }
-    return false;               // passou o timeout sem nenhuma pressão válida
+
+    // Criar a tarefa antes de ativar qualquer interrupção.
+    if (xTaskCreate(debounce_worker, "button_debounce", TASK_STACK_SIZE,
+                    NULL, TASK_PRIORITY, &debounce_task) != pdPASS) {
+        vQueueDelete(event_queue);
+        event_queue = NULL;
+        return ESP_ERR_NO_MEM;
+    }
+
+    size_t registered = 0;
+    for (size_t i = 0; i < button_count; i++) {
+        gpio_num_t pin = states[i].button->pin;
+
+        err = gpio_isr_handler_add(pin, button_isr, &states[i]);
+        if (err != ESP_OK)
+            goto fail;
+        registered++;
+
+        // Tanto a pressão como a libertação, incluindo o bouncing,
+        // precisam de reiniciar o tempo de debounce.
+        err = gpio_set_intr_type(pin, GPIO_INTR_ANYEDGE);
+        if (err != ESP_OK)
+            goto fail;
+        err = gpio_intr_enable(pin);
+        if (err != ESP_OK)
+            goto fail;
+    }
+
+    started = true;
+    xTaskNotifyGive(debounce_task);   // primeira verificação de todos os pinos
+    return ESP_OK;
+
+fail:
+    // Desligar todas as ISRs instaladas antes de apagar a tarefa que notificam.
+    for (size_t i = 0; i < registered; i++) {
+        gpio_num_t pin = states[i].button->pin;
+        gpio_intr_disable(pin);
+        gpio_set_intr_type(pin, GPIO_INTR_DISABLE);
+        gpio_isr_handler_remove(pin);
+    }
+    vTaskDelete(debounce_task);
+    debounce_task = NULL;
+    vQueueDelete(event_queue);
+    event_queue = NULL;
+    return err;
+}
+
+/* Receber um evento já confirmado, sem executar debounce nesta tarefa. */
+bool push_button_wait_event(push_button_event_t *event, TickType_t timeout)
+{
+    if (!started || event == NULL)
+        return false;
+
+    return xQueueReceive(event_queue, event, timeout) == pdTRUE;
 }
 
 /*
- * push_button_is_pressed
- * O que faz: lê o nível do pino agora (ver descrição em push_button.h).
- * Lógica invertida: nível 0 = premido.
+ * Variante para aplicações que só precisam de pressões.
+ * O FreeRTOS calcula o tempo restante após cada libertação descartada,
+ * incluindo a eventual passagem do contador de ticks pelo seu valor máximo.
  */
+bool push_button_wait_press(int *id, TickType_t timeout)
+{
+    if (!started || id == NULL)
+        return false;
+
+    TimeOut_t start;
+    vTaskSetTimeOutState(&start);
+    push_button_event_t event;
+
+    while (push_button_wait_event(&event, timeout)) {
+        if (event.pressed) {
+            *id = event.id;
+            return true;
+        }
+
+        // Um timeout de zero permite consultar apenas os eventos já na fila.
+        // Para os restantes, não renovar a espera a cada libertação.
+        if (timeout != 0 && timeout != portMAX_DELAY &&
+            xTaskCheckForTimeOut(&start, &timeout) == pdTRUE)
+            return false;
+    }
+    return false;
+}
+
+/* Leitura instantânea, com lógica invertida devido ao pull-up. */
 bool push_button_is_pressed(const push_button_t *btn)
 {
-    return gpio_get_level(btn->pin) == 0;
+    return btn != NULL && gpio_get_level(btn->pin) == 0;
 }
