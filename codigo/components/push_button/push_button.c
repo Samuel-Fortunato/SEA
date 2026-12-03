@@ -24,6 +24,7 @@
 #define EVENT_QUEUE_LENGTH 32       // eventos confirmados em espera
 #define TASK_STACK_SIZE 3072        // tamanho da pilha em bytes (ESP-IDF)
 #define TASK_PRIORITY 5
+#define OVERFLOW_LOG_INTERVAL_US 1000000
 #define DEBOUNCE_US ((int64_t)PUSH_BUTTON_DEBOUNCE_MS * 1000)
 
 /*
@@ -33,8 +34,8 @@
  *   candidate_since_us - instante a partir do qual se conta a estabilidade;
  *   last_edge_us      - instante do último flanco observado pela ISR.
  *
- * O estado candidato e o estável são usados apenas pela tarefa de debounce.
- * last_edge_us é partilhado com a ISR e protegido por uma secção crítica.
+ * O candidato pertence à tarefa de debounce. O estado estável, o contador
+ * de perdas e last_edge_us são protegidos pela mesma secção crítica.
  */
 typedef struct {
     push_button_t *button;
@@ -50,6 +51,8 @@ static size_t button_count;
 static QueueHandle_t event_queue;
 static TaskHandle_t debounce_task;
 static bool started;
+static uint32_t dropped_events;   // total de eventos perdidos (saturado)
+static int64_t last_overflow_log_us = -OVERFLOW_LOG_INTERVAL_US;
 
 /*
  * Protege a leitura/escrita do timestamp de 64 bits, que não é atómica
@@ -134,7 +137,9 @@ static TickType_t update_button(button_state_t *state)
 
     // O novo estado foi confirmado. Atualizar antes de enviar o evento
     // para que um botão mantido premido não gere eventos repetidos.
+    portENTER_CRITICAL(&edge_lock);
     state->stable_pressed = state->candidate_pressed;
+    portEXIT_CRITICAL(&edge_lock);
     push_button_event_t event = {
         .id = state->button->id,
         .pressed = state->stable_pressed,
@@ -143,8 +148,22 @@ static TickType_t update_button(button_state_t *state)
     // Não bloquear o debounce dos outros botões se a aplicação for lenta.
     // Se a fila encher, perde-se este evento (não o estado do botão)
     // e o aviso no monitor série permite detetar o problema.
-    if (xQueueSend(event_queue, &event, 0) != pdTRUE)
-        ESP_LOGW(TAG, "Event queue full; lost event for button %d", event.id);
+    if (xQueueSend(event_queue, &event, 0) != pdTRUE) {
+        // Preservar a ordem dos eventos já aceites: descartar o mais recente.
+        // Saturar o contador para nunca esconder uma perda por overflow.
+        portENTER_CRITICAL(&edge_lock);
+        if (dropped_events != UINT32_MAX)
+            dropped_events++;
+        uint32_t total = dropped_events;
+        portEXIT_CRITICAL(&edge_lock);
+
+        // Limitar os avisos a um por segundo para não agravar a sobrecarga.
+        int64_t time = esp_timer_get_time();
+        if (time - last_overflow_log_us >= OVERFLOW_LOG_INTERVAL_US) {
+            last_overflow_log_us = time;
+            ESP_LOGW(TAG, "Event queue full; dropped total=%lu", (unsigned long)total);
+        }
+    }
 
     return portMAX_DELAY;
 }
@@ -326,4 +345,30 @@ bool push_button_wait_press(int *id, TickType_t timeout)
 bool push_button_is_pressed(const push_button_t *btn)
 {
     return btn != NULL && gpio_get_level(btn->pin) == 0;
+}
+
+/* Total de eventos descartados desde o arranque (leitura entre tarefas). */
+uint32_t push_button_get_dropped_events(void)
+{
+    portENTER_CRITICAL(&edge_lock);
+    uint32_t total = dropped_events;
+    portEXIT_CRITICAL(&edge_lock);
+    return total;
+}
+
+/* Consultar o estado confirmado, mesmo se o evento correspondente se perdeu. */
+bool push_button_get_stable_state(const push_button_t *btn)
+{
+    if (!started || btn == NULL)
+        return false;
+
+    for (size_t i = 0; i < button_count; i++) {
+        if (states[i].button == btn) {
+            portENTER_CRITICAL(&edge_lock);
+            bool pressed = states[i].stable_pressed;
+            portEXIT_CRITICAL(&edge_lock);
+            return pressed;
+        }
+    }
+    return false;
 }

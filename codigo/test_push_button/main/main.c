@@ -83,10 +83,26 @@ void app_main(void)
            flaps_out ? "EXTENDED" : "RETRACTED", menu_items[item]);
     puts("Ready: press, hold, release and combine buttons.");
 
+    uint32_t last_dropped = 0;
+
     // 3. Esperar por mudanças já confirmadas (sem atrasos nesta tarefa).
     while (true) {
         push_button_event_t event;
-        if (!push_button_wait_event(&event, portMAX_DELAY))
+        bool received = push_button_wait_event(&event, pdMS_TO_TICKS(1000));
+
+        // Verificar perdas mesmo se não chegarem mais eventos. Os estados
+        // físicos podem ser consultados, mas não se inventam ações perdidas.
+        uint32_t dropped = push_button_get_dropped_events();
+        if (dropped != last_dropped) {
+            printf("WARNING: dropped button events=%lu; confirmed states:",
+                   (unsigned long)dropped);
+            for (int i = 0; i < NUM_BUTTONS; i++)
+                printf(" %s=%s", names[i],
+                       push_button_get_stable_state(&buttons[i]) ? "PRESSED" : "RELEASED");
+            puts("");
+            last_dropped = dropped;
+        }
+        if (!received)
             continue;
 
         int id = event.id;

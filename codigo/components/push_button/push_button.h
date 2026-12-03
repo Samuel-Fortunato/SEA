@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <stdint.h>             // uint32_t
 #include <stdbool.h>            // bool, true, false
 #include "esp_err.h"            // esp_err_t, ESP_OK, ESP_ERR_*
 #include "driver/gpio.h"        // gpio_num_t
@@ -109,3 +110,20 @@ bool push_button_wait_press(int *id, TickType_t timeout);
  * @return true se o pino está a zero, false se está a um ou btn é NULL.
  */
 bool push_button_is_pressed(const push_button_t *btn);
+
+/**
+ * @brief Total de eventos confirmados descartados por falta de espaço na fila.
+ *
+ * O contador é cumulativo, saturado e seguro entre tarefas. Uma perda
+ * significa que não é possível reconstruir todas as ações do utilizador.
+ * Consultar periodicamente, mesmo que não cheguem eventos novos.
+ */
+uint32_t push_button_get_dropped_events(void);
+
+/**
+ * @brief Estado confirmado do botão, independente dos eventos em fila.
+ *
+ * @return true se premido; false se solto, não registado ou driver parado.
+ * Permite recuperar estados após uma perda, mas não ações de toggle perdidas.
+ */
+bool push_button_get_stable_state(const push_button_t *btn);
