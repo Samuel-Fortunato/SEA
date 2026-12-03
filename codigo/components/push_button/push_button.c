@@ -14,6 +14,7 @@
 #include <stddef.h>             // NULL, size_t
 #include <stdint.h>             // int64_t (tempo em microssegundos)
 #include "esp_check.h"          // ESP_RETURN_ON_ERROR / ESP_RETURN_ON_FALSE
+#include "esp_pm.h"             // bloqueio de light sleep
 #include "esp_log.h"            // ESP_LOGW
 #include "esp_timer.h"          // esp_timer_get_time()
 #include "freertos/queue.h"     // fila de eventos confirmados
@@ -51,6 +52,9 @@ static size_t button_count;
 static QueueHandle_t event_queue;
 static TaskHandle_t debounce_task;
 static bool started;
+#if CONFIG_PM_ENABLE
+static esp_pm_lock_handle_t sleep_lock;
+#endif
 static uint32_t dropped_events;   // total de eventos perdidos (saturado)
 static int64_t last_overflow_log_us = -OVERFLOW_LOG_INTERVAL_US;
 
@@ -257,9 +261,31 @@ esp_err_t push_button_start(void)
         state->last_edge_us = state->candidate_since_us;
     }
 
+#if CONFIG_PM_ENABLE
+    // Os flancos GPIO não são fontes de wake-up em light sleep. Até existir
+    // suporte validado para acordar em ambas as transições, impedir sleep
+    // automático enquanto o driver estiver ativo. DFS continua disponível.
+    err = esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "push_button", &sleep_lock);
+    if (err == ESP_OK)
+        err = esp_pm_lock_acquire(sleep_lock);
+    if (err != ESP_OK) {
+        if (sleep_lock != NULL)
+            esp_pm_lock_delete(sleep_lock);
+        sleep_lock = NULL;
+        vQueueDelete(event_queue);
+        event_queue = NULL;
+        return err;
+    }
+#endif
+
     // Criar a tarefa antes de ativar qualquer interrupção.
     if (xTaskCreate(debounce_worker, "button_debounce", TASK_STACK_SIZE,
                     NULL, TASK_PRIORITY, &debounce_task) != pdPASS) {
+#if CONFIG_PM_ENABLE
+        esp_pm_lock_release(sleep_lock);
+        esp_pm_lock_delete(sleep_lock);
+        sleep_lock = NULL;
+#endif
         vQueueDelete(event_queue);
         event_queue = NULL;
         return ESP_ERR_NO_MEM;
@@ -298,6 +324,11 @@ fail:
     }
     vTaskDelete(debounce_task);
     debounce_task = NULL;
+#if CONFIG_PM_ENABLE
+    esp_pm_lock_release(sleep_lock);
+    esp_pm_lock_delete(sleep_lock);
+    sleep_lock = NULL;
+#endif
     vQueueDelete(event_queue);
     event_queue = NULL;
     return err;

@@ -71,6 +71,8 @@ esp_err_t push_button_init(push_button_t *btn, gpio_num_t pin, int id);
  * Chamar uma vez, depois de registar todos os botões e antes de esperar
  * por eventos. Um botão mantido premido no arranque não gera uma pressão
  * artificial; primeiro tem de ser libertado.
+ * Com PM ativo, impede light sleep automático até existir suporte de wake-up
+ * por botão validado. Não chamar light sleep manual durante a utilização.
  *
  * @return ESP_OK ou um código de erro.
  */
