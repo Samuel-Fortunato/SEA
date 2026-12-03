@@ -5,12 +5,29 @@
 #include <stdint.h>
 #include <inttypes.h>
 #include "esp_now.h"
+#include "esp_wifi.h"
+#include "esp_pm.h"
+#include "sdkconfig.h"
 #include "radio.h"
 
 void app_main(void)
 {
 	const uint8_t wifi_channel = 1;
 	ESP_ERROR_CHECK(radio_init(wifi_channel, WIFI_PS_NONE, RADIO_TX_POWER_DEFAULT));
+
+#if CONFIG_SEA_TX_LIGHT_SLEEP_TEST
+    // Experiência isolada: este TX só envia, não usa botões nem recebe dados.
+    // Reduzir a janela de receção para permitir que o rádio fique inativo.
+    // O RX permanece sempre disponível. Validar corrente e perdas no hardware.
+    ESP_ERROR_CHECK(esp_wifi_connectionless_module_set_wake_interval(100));
+    ESP_ERROR_CHECK(esp_now_set_wake_window(10));
+    const esp_pm_config_t pm = {
+        .max_freq_mhz = CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ,
+        .min_freq_mhz = 40,
+        .light_sleep_enable = true,
+    };
+    ESP_ERROR_CHECK(esp_pm_configure(&pm));
+#endif
 
 	// Config do peer em broadcast (FF:FF:FF:FF:FF:FF) no canal atual do radio
 	// Não precisamos de saber o MAC do RX. Sem encriptação neste teste
