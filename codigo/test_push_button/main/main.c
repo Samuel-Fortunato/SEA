@@ -26,11 +26,11 @@ enum { BTN_GEAR, BTN_FLAPS, BTN_UP, BTN_DOWN, BTN_OK, NUM_BUTTONS };
  * const: é só de leitura. static: só visível neste ficheiro.
  */
 static const gpio_num_t pins[NUM_BUTTONS] = {
-    [BTN_GEAR]  = GPIO_NUM_10,
-    [BTN_FLAPS] = GPIO_NUM_11,
-    [BTN_UP]    = GPIO_NUM_22,
-    [BTN_DOWN]  = GPIO_NUM_23,
-    [BTN_OK]    = GPIO_NUM_5,
+    [BTN_GEAR]  = GPIO_NUM_19,
+    [BTN_FLAPS] = GPIO_NUM_20,
+    [BTN_UP]    = GPIO_NUM_21,
+    [BTN_DOWN]  = GPIO_NUM_22,
+    [BTN_OK]    = GPIO_NUM_23,
 };
 
 /*
