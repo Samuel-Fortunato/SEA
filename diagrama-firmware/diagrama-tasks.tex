@@ -1,119 +1,201 @@
-% Arquitetura concorrente proposta para o firmware final SEA.
+% Arquitetura concorrente do firmware final SEA.
 % Compilar com latexmk diagrama-tasks.tex.
 \documentclass[tikz,border=8pt]{standalone}
 \input{estilos-tikz}
 \begin{document}
 \begin{tikzpicture}[x=1cm,y=1cm]
-\node[heading] at (-6.2,6.65) {Arquitetura de tasks do sistema};
-\node[note] at (-6.2,6.15) {Controlo remoto PWM configurável --- organização proposta em FreeRTOS};
+\tikzset{diagflow/.style={flow,dashed,draw=seaGray},
+  diagwire/.style={draw=seaGray,dashed,line width=.85pt},
+  crossing/.style={preaction={draw=seaInk!3,line width=3pt,-}},
+  refnode/.style={font=\sffamily\footnotesize,text=seaGray,align=center}}
+\node[heading] at (-6.2,13.1) {Arquitetura de tasks do sistema};
+\node[note] at (-6.2,12.6) {Controlo remoto PWM configurável --- FreeRTOS (tick: 1 kHz)};
 
-% Periféricos físicos do TX, fora da envolvente do firmware.
-\node[hardware] (joy) at (-4.5,4) {\textbf{2 joysticks}\\4 eixos ADC};
-\node[hardware] (mpu) at (-4.5,1.6) {\textbf{MPU-6050}\\Acelerómetro e giroscópio};
-\node[hardware] (lcd) at (-4.5,-1.6) {\textbf{LCD 20$\times$4}\\PCF8574};
-\node[pending] (buttons) at (-4.5,-3.9) {\textbf{5 botões}\\Eventos};
-
-% Driver I2C: recurso comum, sem task própria.
-\node[resource,text width=3.35cm] (i2c) at (0,0)
-  {\textbf{Driver I2C master}\\Bus partilhado\\Semáforo interno\\\footnotesize ESP-IDF};
-
-% TX: aquisição, interface e transmissão periódica.
-\node[core,text width=3.45cm] (adc) at (4.8,4)
-  {\textbf{Task joysticks}\\Amostragem e filtragem\\\footnotesize Periódica};
-\node[core,text width=3.45cm] (imu) at (4.8,1.6)
-  {\textbf{Task IMU}\\Leitura e inclinação\\\footnotesize Periódica};
-\node[core,text width=3.45cm] (ui) at (4.8,-1.6)
-  {\textbf{Task interface}\\Menu e configuração\\\footnotesize Eventos / refrescamento};
-
-\node[queue,text width=2.95cm] (qadc) at (9.85,4)
-  {\textbf{Queue ADC [1]}\\Última amostra};
-\node[queue,text width=2.95cm] (qimu) at (9.85,1.6)
+% TX: periféricos, drivers e aquisição.
+\node[hardware] (joy) at (-4.5,5) {\textbf{2 joysticks}\\4 eixos ADC};
+\node[hardware] (mpu) at (-4.5,2.1) {\textbf{MPU-6050}\\Acelerómetro e giroscópio};
+\node[hardware] (lcd) at (-4.5,-1.2) {\textbf{LCD 20$\times$4}\\PCF8574};
+\node[hardware] (buttons) at (-4.5,-5.4) {\textbf{5 botões}\\GPIO ativo a zero};
+\node[resource,text width=3.35cm] (i2c) at (0,.5)
+  {\textbf{Driver I2C master}\\Bus partilhado\\Semáforo interno};
+\node[resource,text width=3.35cm] (bdrv) at (0,-5.4)
+  {\textbf{Driver push\_button}\\Interrupções e debounce};
+\node[core,text width=3.75cm] (adc) at (5,5)
+  {\textbf{Task joysticks}\\Amostragem, filtragem\\Calibração e normalização\\\footnotesize Periódica};
+\node[core,text width=3.75cm] (imu) at (5,2.1)
+  {\textbf{Task IMU}\\Leitura e inclinação\\\footnotesize Periódica\\Prioridade superior à UI};
+\node[core,text width=3.75cm] (ui) at (5,-1.2)
+  {\textbf{Task interface}\\Menu, calibração e edição\\Configuração e gravação TX\\\footnotesize Eventos / LCD incremental};
+\node[core,text width=3.75cm] (bt) at (5,-5.4)
+  {\textbf{Task botões}\\Recolha de pressões\\\footnotesize Espera por evento};
+\node[queue,text width=3.25cm] (qadc) at (12,5)
+  {\textbf{Queue ADC [1]}\\Brutos e normalizados};
+\node[queue,text width=3.25cm] (qimu) at (12,2.1)
   {\textbf{Queue IMU [1]}\\Última amostra};
-\node[memory,text width=2.95cm] (cfg) at (9.85,-1.6)
-  {\textbf{Configuração}\\Modo e parâmetros\\Protegida por mutex};
+\node[queue,text width=3.25cm] (qbtn) at (5,-3.45)
+  {\textbf{Queue de pressões}\\IDs confirmados};
 
-\node[core,text width=3.85cm,minimum height=2.45cm] (send) at (15.25,1.6)
-  {\textbf{Task transmissão}\\Calibração e seleção\\da fonte de controlo\\Construção da trama\\\footnotesize Periódica};
+% TX: configuração local e pedidos de configuração do RX.
+\node[memory,text width=3.65cm] (cfg) at (11,-1.2)
+  {\textbf{Configuração TX}\\Modo; calibração\\ADC / IMU; dead zones\\Protegida por mutex};
+\node[memory,text width=3.35cm] (ntx) at (0,-2.65)
+  {\textbf{NVS / Flash TX}\\Parâmetros locais};
+\node[queue,text width=3.7cm] (qcfg) at (11,-5.4)
+  {\textbf{Queue CONFIG}\\Pedidos para o RX};
+\node[core,text width=4.2cm,minimum height=2.65cm] (send) at (17,2.1)
+  {\textbf{Task transmissão}\\Seleção da fonte de controlo\\Envio CONTROL periódico\\Envio CONFIG por pedido\\Gestão de ACK / reenvio};
+\node[radio,text width=4.2cm] (ackcb) at (17,-5.4)
+  {\textbf{Callback ESP-NOW TX}\\Receção de CONFIG\_ACK};
+\node[queue,text width=4.2cm] (qack) at (17,-2.6)
+  {\textbf{Queue ACK}\\Confirmações do RX};
+\node[core,text width=3.75cm] (mtx) at (0,8.15)
+  {\textbf{\texttt{app\_main()}}\\Carrega NVS; inicializa\\recursos e tasks; termina};
 
-% RX: callback, queue e task de aplicação.
-\node[radio,text width=3.85cm] (cb) at (22.5,1.6)
-  {\textbf{Callback ESP-NOW}\\Task Wi-Fi (ESP-IDF)\\\footnotesize Cópia sem bloqueio};
-\node[queue,text width=3.85cm] (qrx) at (22.5,-.65)
-  {\textbf{Queue RX}\\Tramas recebidas};
-\node[core,text width=3.85cm] (act) at (22.5,-3.5)
-  {\textbf{Task atuação}\\Validação, curvas e mistura\\Centro, inversão e limites\\\footnotesize Espera por trama};
-\node[memory,text width=3.1cm] (nvs) at (28.2,-.65)
-  {\textbf{NVS / Flash}\\Parâmetros persistentes};
-\node[hardware,text width=3.1cm] (pwm) at (28.2,-3.5)
+% RX: receção, processamento, persistência e saídas.
+\node[core,text width=4.2cm] (mrx) at (25,8.15)
+  {\textbf{\texttt{app\_main()}}\\Carrega NVS; inicializa\\recursos e tasks; termina};
+\node[radio,text width=4.2cm] (cb) at (25,2.1)
+  {\textbf{Callback ESP-NOW RX}\\Task Wi-Fi (ESP-IDF)\\\footnotesize Cópia sem bloqueio};
+\node[queue,text width=4.2cm] (qrx) at (25,-.6)
+  {\textbf{Queue RX}\\CONTROL / CONFIG};
+\node[core,text width=4.2cm,minimum height=2.5cm] (act) at (25,-4.25)
+  {\textbf{Task atuação}\\Validação e tipos de trama\\Curvas, mistura e inversão\\Centro e limites dos servos\\Aplica CONFIG; envia ACK};
+\node[memory,text width=3.65cm] (nvs) at (31.7,-.6)
+  {\textbf{NVS / Flash RX}\\Configuração dos servos\\Curvas e mixing};
+\node[hardware,text width=3.65cm] (pwm) at (31.7,-4.25)
   {\textbf{LEDC}\\4 canais PWM a 50 Hz\\\footnotesize Hardware autónomo};
-\node[hardware,text width=3.1cm] (servos) at (28.2,-6.15)
+\node[hardware,text width=3.65cm] (servos) at (37.5,-4.25)
   {\textbf{4 servos SG90}\\Atuação mecânica};
 
-% Envolventes alinhadas; espaço livre reservado para a ligação rádio.
+% Diagnóstico: ligações reais dos produtores ao estado partilhado.
+\node[memory,text width=3.45cm] (stx) at (12.65,8.15)
+  {\textbf{Estado TX}\\Snapshots e contadores};
+\node[core,text width=4.2cm] (dtx) at (17.9,8.15)
+  {\textbf{Task diagnóstico TX}\\Heartbeat e estado\\\footnotesize 1 Hz; baixa prioridade};
+\node[hardware,text width=3.65cm] (ctx) at (17.9,11.35)
+  {\textbf{ESP Monitor (TX)}\\Output série};
+\node[memory,text width=3.65cm] (srx) at (31.7,5.6)
+  {\textbf{Estado RX}\\Tramas, ligação, PWM\\Snapshots e contadores};
+\node[core,text width=3.65cm] (drx) at (31.7,8.15)
+  {\textbf{Task diagnóstico RX}\\Heartbeat e estado\\\footnotesize 1 Hz; baixa prioridade};
+\node[hardware,text width=3.65cm] (crx) at (31.7,11.35)
+  {\textbf{ESP Monitor (RX)}\\Output série};
+
+% Envolventes do firmware.
 \begin{scope}[on background layer]
-  \draw[frame] (-2.05,-4.75) rectangle (17.55,5.1);
-  \draw[frame] (20.15,-4.75) rectangle (30.15,5.1);
+  \draw[frame] (-2.1,-6.8) rectangle (20.45,10.35);
+  \draw[frame] (22.65,-6.8) rectangle (34.05,10.35);
 \end{scope}
-\node[group title] at (-2.05,5.1) {TX --- ESP32-C6};
-\node[group title] at (20.15,5.1) {RX --- ESP32-C6};
+\node[group title] at (-2.1,10.35) {TX --- ESP32-C6};
+\node[group title] at (22.65,10.35) {RX --- ESP32-C6};
 
-% Aquisição ADC e eventos.
+% Publicação de diagnóstico: cada ramo sai do bloco produtor real.
+% O ponto assinala união; cruzamentos sem ponto não são ligações.
+\draw[diagwire] ([yshift=.55cm]bt.east) -- (7.65,-4.85)
+  -- (7.65,7.15);
+\draw[diagflow] (7.65,7.15) -| ([xshift=-.65cm]stx.south);
+\draw[diagwire] ([yshift=.6cm]ui.east) -- (7.65,-.6);
+\draw[diagwire] ([yshift=.6cm]imu.east) -- (7.65,2.7);
+\draw[diagwire] ([yshift=.65cm]adc.east) -- (7.65,5.65);
+\foreach \y in {-.6,2.7,5.65}
+  \fill[seaGray] (7.65,\y) circle (1.5pt);
+\draw[diagflow] (send.north) -- (17,5.95) -- (13.55,5.95)
+  -- ([xshift=.9cm]stx.south);
+% RX: callback e atuação publicam pelo corredor central.
+\draw[diagwire] ([yshift=.9cm]act.east) -- (28,-3.35) -- (28,4.35) -- (31.7,4.35);
+\draw[diagwire] (cb.north) -- (25,4.35) -- (28,4.35);
+\fill[seaGray] (28,4.35) circle (1.5pt);
+\draw[diagflow] (31.7,4.35) -- (srx.south);
+
+% Aquisição e botões.
 \draw[io] (joy.east) -- (adc.west);
-\draw[optional] (buttons.east) -- (4.8,-3.9) -- (ui.south);
+\draw[io] (buttons.east) -- (bdrv.west);
+\draw[flow] (bdrv.east) -- (bt.west);
+\draw[flow] (bt.north) -- (qbtn.south);
+\draw[flow] (qbtn.north) -- (ui.south);
 
-% I2C: trajetos em pistas independentes, sem setas sobre os blocos.
-\draw[both,draw=seaGold] (mpu.east) -- (-2.45,1.6)
-  |- ([yshift=.35cm]i2c.west);
-\draw[io,draw=seaGold] ([yshift=-.35cm]i2c.west) -- (-2.45,-.35)
+% I2C: transações serializadas, sem task dedicada.
+\draw[both,draw=seaGold] (mpu.east) -- (-2.45,2.1)
+  |- ([yshift=.3cm]i2c.west);
+\draw[io,draw=seaGold] ([yshift=-.3cm]i2c.west) -- (-2.45,.2)
   |- (lcd.east);
-\draw[both,draw=seaGold] ([yshift=.35cm]i2c.east) -- (2.45,.35)
+\draw[both,draw=seaGold] ([yshift=.3cm]i2c.east) -- (2.5,.8)
   |- (imu.west);
-\draw[io,draw=seaGold] (ui.west) -- (2.45,-1.6)
-  |- ([yshift=-.35cm]i2c.east);
+\draw[io,draw=seaGold] (ui.west) -- (2.5,-1.2)
+  |- ([yshift=-.3cm]i2c.east);
 
-% Comunicação entre tasks.
-\draw[flow] (adc.east) -- (qadc.west)
-  node[midway,above=3pt,tag] {Overwrite};
-\draw[flow] (imu.east) -- (qimu.west)
-  node[midway,above=3pt,tag] {Overwrite};
-\draw[flow] (qadc.east) -- (12.55,4) |- ([yshift=.75cm]send.west);
-\node[tag] at (12.2,4.27) {Peek};
-\draw[flow] (qimu.east) -- (send.west)
-  node[midway,above=3pt,tag] {Peek};
-\draw[both,draw=seaViolet] (ui.east) -- (cfg.west);
-\draw[flow,draw=seaViolet] (cfg.east) -| (send.south);
-\node[tag] at (13.55,-1.28) {Cópia da configuração};
+% Queues de amostras e transmissão.
+\draw[flow] (qadc.east) -- (14.2,5) |- ([yshift=.7cm]send.west);
+\node[tag] at (14.2,5.35) {Peek};
+\draw[flow] (qimu.east) -- (send.west) node[midway,above=3pt,tag] {Peek};
 
-% Ligação entre dispositivos: etiquetas no corredor dedicado.
+% Leitura de ADC bruto pela UI e leitura da calibração pelas tasks.
+\draw[flow,draw=seaBlue,crossing] (qadc.south) -- (12,3.8)
+  -- (8.35,3.8) -- (8.35,-.4) -- ([yshift=.8cm]ui.east);
+\node[tag,text=seaBlue,fill=seaInk!3] at (8.35,1.15) {Peek\\brutos};
+\draw[both,draw=seaViolet,crossing] (ui.east) -- (cfg.west);
+\draw[draw=seaViolet,line width=.85pt,crossing] (cfg.north) -- (11,.15)
+  -- (9.1,.15) -- (9.1,6.35);
+\draw[flow,draw=seaViolet,crossing] (9.1,6.35) -- (5,6.35) -- (adc.north);
+\draw[flow,draw=seaViolet,crossing] (9.1,3.25) -- (5,3.25) -- (imu.north);
+\fill[seaViolet] (9.1,3.25) circle (1.5pt);
+\draw[flow,draw=seaViolet] (cfg.east) -| ([xshift=-1.05cm]send.south);
+\node[tag] at (14.1,-.93) {Modo};
+\draw[flow,draw=seaViolet] ([yshift=-.65cm]ui.west) -| ([xshift=.75cm]ntx.north);
+\node[tag] at (1.9,-1.62) {Guardar};
+\draw[flow,crossing] ([xshift=.9cm]ui.south) -- (5.9,-2.55) -| (qcfg.north);
+\draw[flow] (qcfg.east) -- (14.25,-5.4) -- (14.25,.25)
+  -| ([xshift=-.3cm]send.south);
+
+% Desenhar as setas de amostragem por último: cruzamentos sem união.
+\draw[flow,crossing] (adc.east) -- (qadc.west);
+\node[tag] at (9.65,5.35) {Overwrite};
+\draw[flow,crossing] (imu.east) -- (qimu.west);
+\node[tag] at (9.65,2.45) {Overwrite};
+
+% Comunicação ESP-NOW bidirecional.
 \draw[link] (send.east) -- (cb.west);
-\node[tag,font=\sffamily\small\bfseries,text=seaBlue] at (18.875,1.94) {ESP-NOW};
-\node[tag] at (18.875,1.13) {Comandos\\e parâmetros};
+\node[tag,font=\sffamily\small\bfseries,text=seaBlue] at (21.4,2.47) {ESP-NOW};
+\node[tag] at (21.5,1.55) {CONTROL\\CONFIG};
+\draw[link] (act.south) -- (25,-6.2) -- (20.95,-6.2)
+  |- (ackcb.east);
+\node[tag,text=seaBlue,fill=white] at (21.45,-6.45) {CONFIG\_ACK};
+\draw[flow] (ackcb.north) -- (qack.south);
+\draw[flow] ([xshift=.8cm]qack.north) -- ([xshift=.8cm]send.south);
 
-% Processamento no RX.
+% RX: dados e configuração.
 \draw[flow] (cb.south) -- (qrx.north)
   node[midway,right=4pt,tag] {Envio sem bloqueio};
 \draw[flow] (qrx.south) -- (act.north)
   node[midway,right=4pt,tag] {Receção bloqueante};
-\draw[both,draw=seaViolet] ([yshift=.4cm]act.east) -- (25.15,-3.1)
+\draw[flow,draw=seaViolet] ([yshift=.5cm]act.east) -- (28.5,-3.75)
   |- (nvs.west);
-\draw[flow] ([yshift=-.35cm]act.east) -- ([yshift=-.35cm]pwm.west);
-\node[tag] at (25.35,-4.22) {\texttt{servo\_set\_us}};
-\draw[io] (pwm.south) -- (servos.north)
-  node[midway,right=4pt,tag] {PWM $\times$4};
+\node[tag] at (29.2,-1.2) {Guardar};
+\draw[flow] (act.east) -- (pwm.west);
+\node[tag] at (28.4,-4.65) {\texttt{servo\_set\_us}};
+\draw[io] (pwm.east) -- (servos.west) node[midway,above=3pt,tag] {PWM $\times$4};
 
-% Legenda com preenchimentos, contornos e categorias bem distintos.
-\node[legend title] at (-6.2,-5.7) {Legenda};
-\node[core,legend box] at (-4.65,-6.55) {Task};
-\node[queue,legend box] at (-1.35,-6.55) {Queue};
-\node[memory,legend box] at (1.95,-6.55) {Estado / NVS};
-\node[radio,legend box] at (5.25,-6.55) {Callback};
-\node[resource,legend box] at (8.55,-6.55) {Driver partilhado};
-\node[hardware,legend box] at (11.85,-6.55) {Hardware};
-\node[pending,legend box] at (15.15,-6.55) {A definir};
+% Consulta de diagnóstico e output série.
+\draw[flow,draw=seaViolet] (stx.east) -- (dtx.west);
+\draw[io] (dtx.north) -- (ctx.south);
+\draw[flow,draw=seaViolet] (srx.north) -- (drx.south);
+\draw[io] (drx.north) -- (crx.south);
 
-\node[note] at (-6.2,-7.95)
-  {Proposta para o firmware integrado; os testes atuais são independentes.\\
-   Períodos, prioridades, capacidade da queue RX e comportamento em perda de ligação a definir.\\
-   I2C: transferências serializadas pelo driver; inicialização dos dispositivos antes do arranque das tasks.};
+% Legenda.
+\node[legend title] at (-6.2,-7.55) {Legenda};
+\node[core,legend box] at (-4.65,-8.4) {Task};
+\node[queue,legend box] at (-1.35,-8.4) {Queue};
+\node[memory,legend box] at (1.95,-8.4) {Estado / NVS};
+\node[radio,legend box] at (5.25,-8.4) {Callback};
+\node[resource,legend box] at (8.55,-8.4) {Driver};
+\node[hardware,legend box,text width=3.1cm] at (11.85,-8.4) {Hardware / consola};
+\draw[diagflow] (14.0,-8.4) -- (15.5,-8.4);
+\node[refnode,anchor=west] at (15.65,-8.4) {Publicação de diagnóstico; ponto = junção};
+
+\node[note] at (-6.2,-10.0)
+  {I2C: transferências serializadas pelo driver; inicialização antes do arranque das tasks.\\
+   NVS: carregamento no arranque; escrita apenas por pedido confirmado, fora do mutex TX. CONFIG\_ACK após aplicação e gravação bem-sucedidas.\\
+   Diagnóstico: snapshots e contadores sincronizados; não consome queues de controlo. Consola interativa adiada.\\
+   Períodos e prioridades numéricas, capacidades das novas queues, política de ACK/reenvio e perda de ligação a definir.};
 \end{tikzpicture}
 \end{document}
