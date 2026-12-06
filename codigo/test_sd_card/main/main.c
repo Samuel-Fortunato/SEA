@@ -6,14 +6,15 @@
 #include <errno.h>
 #include "esp_vfs_fat.h"
 #include "sdmmc_cmd.h"
+#include "driver/gpio.h"
 #include "driver/spi_common.h"
 #include "driver/sdspi_host.h"
 
 // Provisional wiring for an isolated SPI SD card test.
-#define PIN_MOSI 18
-#define PIN_MISO 19
-#define PIN_SCLK 20
-#define PIN_CS   21
+static const gpio_num_t PIN_MOSI = GPIO_NUM_18;
+static const gpio_num_t PIN_MISO = GPIO_NUM_19;
+static const gpio_num_t PIN_SCLK = GPIO_NUM_20;
+static const gpio_num_t PIN_CS   = GPIO_NUM_21;
 #define MOUNT "/sdcard"
 
 void app_main(void)
@@ -21,7 +22,7 @@ void app_main(void)
     sdmmc_host_t host = SDSPI_HOST_DEFAULT();
     spi_bus_config_t bus = {
         .mosi_io_num = PIN_MOSI, .miso_io_num = PIN_MISO,
-        .sclk_io_num = PIN_SCLK, .quadwp_io_num = -1, .quadhd_io_num = -1,
+        .sclk_io_num = PIN_SCLK, .quadwp_io_num = GPIO_NUM_NC, .quadhd_io_num = GPIO_NUM_NC,
         .max_transfer_sz = 4000
     };
     ESP_ERROR_CHECK(spi_bus_initialize(host.slot, &bus, SPI_DMA_CH_AUTO));

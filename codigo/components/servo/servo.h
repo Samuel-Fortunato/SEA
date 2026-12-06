@@ -6,10 +6,11 @@
  */
 #pragma once
 #include "esp_err.h"
+#include "driver/gpio.h"
 
 /** @brief Configuração individual de um canal PWM */
 typedef struct {
-    int gpio;            /**< GPIO do sinal PWM */
+    gpio_num_t gpio;     /**< GPIO do sinal PWM */
     unsigned min_us;     /**< Largura mínima do pulso em us */
     unsigned max_us;     /**< Largura máxima do pulso em us */
     unsigned initial_us; /**< Pulso inicial em us, dentro dos limites */

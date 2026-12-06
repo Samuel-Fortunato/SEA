@@ -15,7 +15,7 @@ void app_main(void)
 	// Config do bus partilhado, mantem os pinos do teste anterior
 	i2c_master_bus_handle_t bus = NULL;
 	i2c_master_bus_config_t bus_config = {
-		.i2c_port = I2C_NUM_0, .sda_io_num = 6, .scl_io_num = 7,
+		.i2c_port = I2C_NUM_0, .sda_io_num = GPIO_NUM_6, .scl_io_num = GPIO_NUM_7,
 		.clk_source = I2C_CLK_SRC_DEFAULT, .glitch_ignore_cnt = 7
 	};
 	ESP_ERROR_CHECK(mpu6050_init(&bus, &bus_config));

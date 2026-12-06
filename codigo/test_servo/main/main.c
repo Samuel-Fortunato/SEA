@@ -37,10 +37,10 @@ void app_main(void)
 {
     // Limites de exploração, não são limites mecânicos já validados
     const servo_channel_config_t channels[] = {
-        {.gpio = 20, .min_us = 500, .max_us = 2500, .initial_us = 1500},
-        {.gpio = 21, .min_us = 500, .max_us = 2500, .initial_us = 1500},
-        {.gpio = 22, .min_us = 500, .max_us = 2500, .initial_us = 1500},
-        {.gpio = 23, .min_us = 500, .max_us = 2500, .initial_us = 1500}
+        {.gpio = GPIO_NUM_20, .min_us = 500, .max_us = 2500, .initial_us = 1500},
+        {.gpio = GPIO_NUM_21, .min_us = 500, .max_us = 2500, .initial_us = 1500},
+        {.gpio = GPIO_NUM_22, .min_us = 500, .max_us = 2500, .initial_us = 1500},
+        {.gpio = GPIO_NUM_23, .min_us = 500, .max_us = 2500, .initial_us = 1500}
     };
     const unsigned channel_count = sizeof(channels) / sizeof(channels[0]);
     unsigned pulses[sizeof(channels) / sizeof(channels[0])];
