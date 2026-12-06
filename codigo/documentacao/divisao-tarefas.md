@@ -22,4 +22,4 @@ A transmissão poderá passar para o Diogo se a carga do Samuel for excessiva. C
 - Interface e transmissão: usar amostras/respostas simuladas enquanto necessário.
 - Integração: testar ambos os firmwares, consulta/alteração remota, reinícios, perda de ligação e persistência.
 
-Instruções para o Diogo: [implementação e testes do protocolo](implementacao-protocol.md). O Samuel trata da configuração de compilação; a ordem das funções dos botões mantém-se provisória.
+Guias individuais: [Diogo — tarefas](Diogo-tarefas.md), [Diogo — protocolo](Diogo-protocol.md) e [Samuel — tarefas](Samuel-tarefas.md). A ordem das funções dos botões mantém-se provisória.

@@ -2,6 +2,8 @@
 
 ## Objetivo
 
+Ler primeiro [Diogo-tarefas.md](Diogo-tarefas.md), [contratos-firmware.md](contratos-firmware.md) e [compilar-e-gravar.md](compilar-e-gravar.md). Os caminhos de código deste guia são relativos a codigo/.
+
 Implementar `components/protocol/protocol.c`, respeitando `protocol.h` e `control_types.h`. O componente só converte estruturas C em bytes e vice-versa. Não gere ESP-NOW, queues, NVS, callbacks ou tasks.
 
 Samuel trata da configuração C23/CMake. Não alterar os contratos públicos sem combinar com o Samuel.
@@ -66,12 +68,13 @@ Usar valores de configuração diferentes em cada servo/canal para detetar troca
 
 ## 4. Executar e entregar
 
-A partir de codigo/test_protocol, com o ambiente SEA ativo:
+A partir de codigo/test_protocol, num terminal com o ESP-IDF 5.5.2 ativo:
 
 ```sh
 idf.py build
-idf.py -p /dev/ttyACM0 flash monitor
 ```
+
+Para gravar e executar os testes, seguir [compilar-e-gravar.md](compilar-e-gravar.md), que contém os comandos para Windows e Linux.
 
 Usar a porta da placa. Esperado: Unity reporta todos os testes aprovados, zero falhas. Uma placa basta; os testes não usam hardware externo. A lógica também pode ser testada no PC com um compilador C23 e um harness adequado, mas não é necessário preparar esse ambiente.
 

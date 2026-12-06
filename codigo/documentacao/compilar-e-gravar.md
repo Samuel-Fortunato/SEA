@@ -1,19 +1,38 @@
 # Compilar e gravar — ESP-IDF 5.5.2
 
-Cada pasta test_* ou firmware_* é um projeto independente. Os drivers estão em components/.
+## Preparação (Windows e Linux)
 
+Instalar o ESP-IDF **v5.5.2**, incluindo a toolchain para ESP32-C6, seguindo o [guia oficial da Espressif](https://docs.espressif.com/projects/esp-idf/en/v5.5.2/esp32c6/get-started/index.html).
 
-No NixOS, entrar na pasta `SEA` (onde estão `flake.nix` e `.envrc`) para ativar o ambiente através do direnv, ou executar `nix develop` nessa pasta. A partir de `codigo/`, o flake está em `../..`.
+- Windows: abrir o terminal ESP-IDF disponibilizado pelo instalador, ou o terminal da extensão ESP-IDF para VS Code.
+- Linux: ativar o ambiente ESP-IDF da instalação local (por exemplo, executar `source /caminho/para/esp-idf/export.sh` numa shell compatível).
+- Confirmar com `idf.py --version`. Usar a toolchain instalada pelo ESP-IDF, não o GCC do sistema.
 
-Entrar na pasta do teste e executar:
+Não é necessário um editor específico. Todos os projetos e componentes próprios estão neste repositório.
+
+## Compilação e gravação
+
+Cada pasta `codigo/test_*` ou `codigo/firmware_*` é um projeto ESP-IDF independente. Entrar na pasta pretendida, por exemplo, a partir da raiz do repositório:
 
 ```sh
+cd codigo/test_protocol
 idf.py build
+```
+
+O target ESP32-C6 e a flash de 8 MB estão definidos nos projetos através de `sdkconfig.defaults`. Não copiar o sdkconfig gerado por outro computador. Os componentes que usam enums C23 já têm GNU23 configurado em CMake; não é necessário alterar a configuração para compilar.
+
+Ligar a placa por USB e identificar a porta série (Gestor de Dispositivos no Windows; dispositivos /dev/ttyACM* ou /dev/ttyUSB* no Linux).
+
+**Windows (exemplo):**
+```powershell
+idf.py -p COM3 flash monitor
+```
+
+**Linux (exemplo):**
+```sh
 idf.py -p /dev/ttyACM0 flash monitor
 ```
 
-O target ESP32-C6 está definido nos `sdkconfig.defaults`. O porto série pode variar (por exemplo, /dev/ttyUSB0); Ctrl+] sai do monitor. O GCC compila o firmware e gera `build/compile_commands.json`, também usado pelo clangd. Para gerar apenas a compilation database, executar `idf.py reconfigure`. No clangd, usar `--query-driver` com o caminho do compilador `riscv32-esp-elf-gcc` (e `riscv32-esp-elf-g++` para C++); o ficheiro `.clangd` na raiz ignora as opções específicas do GCC apenas durante a análise.
+Substituir pela porta real; no Linux, garantir permissões de acesso à porta. Ctrl+] sai do monitor. Se for necessário gerar a base de dados de compilação para o editor, executar `idf.py reconfigure` (ficheiro `build/compile_commands.json`).
 
-ESP-NOW: gravar TX numa placa e RX noutra. Ambas devem usar o mesmo canal (1 por default nos testes). O canal, power saving e potência máxima de transmissão são argumentos de `radio_init()`. O teste usa broadcast e não requer MAC manual. A confirmação de receção é a mensagem no monitor RX, não o enqueue TX. Este broadcast aplica-se apenas aos testes; o firmware final usa unicast.
-
-Notas: o LCD assume backpack PCF8574/PCF8574A com mapeamento comum e procura os endereços 0x20–0x27/0x38–0x3F. Usar níveis I2C compatíveis com 3,3 V. O gráfico de inclinação do MPU6050 é estimado apenas pelo acelerómetro, principalmente válido em repouso. Usar cartão SD FAT já formatado e módulo SPI compatível com 3,3 V. NVS usa namespace sea_test e não apaga a flash.
+Para os testes de periféricos, consultar [testes-perifericos.md](testes-perifericos.md). Para o firmware final, consultar [pinout.md](pinout.md) e [contratos-firmware.md](contratos-firmware.md).

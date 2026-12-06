@@ -29,4 +29,13 @@ Cada servo mantém o último pulso definido. O PWM é gerado continuamente pelo 
 Usar `2`/`8` para selecionar o eixo, `1`/`3` para ajustar o mínimo, `4`/`6` para o centro, `7`/`9` para o máximo e `5` para repor a calibração do eixo. Os canais ADC1 e o número de amostras da média móvel são definidos na aplicação.
 
 
-O projeto test_protocol testa a serialização isoladamente (ver implementacao-protocol.md); ainda por implementar.
+O projeto test_protocol testa a serialização isoladamente (ver [Diogo-protocol.md](Diogo-protocol.md)); ainda por implementar.
+
+## Notas de execução
+
+- ESP-NOW: gravar TX numa placa e RX noutra, no mesmo canal (1 nos testes). Os testes usam broadcast; o firmware final usa unicast. Confirmar a receção no monitor RX, não apenas o retorno do envio TX. Canal, power saving e potência máxima são argumentos de radio_init().
+- LCD: backpack PCF8574/PCF8574A, endereços 0x20–0x27/0x38–0x3F; níveis I2C de 3,3 V.
+- MPU6050: inclinação estimada pelo acelerómetro, principalmente válida em repouso.
+- SD: cartão FAT já formatado e módulo SPI compatível com 3,3 V. NVS: namespace sea_test, sem apagar a flash.
+
+Ver [compilar-e-gravar.md](compilar-e-gravar.md) para Windows e Linux.
