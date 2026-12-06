@@ -25,29 +25,30 @@
 \node[core,text width=3.75cm] (imu) at (5,2.1)
   {\textbf{Task IMU}\\Leitura e inclinação\\\footnotesize Periódica\\Prioridade superior à UI};
 \node[core,text width=3.75cm] (ui) at (5,-1.2)
-  {\textbf{Task interface}\\Menu, calibração e edição\\Configuração e gravação TX\\\footnotesize Eventos / LCD incremental};
+  {\textbf{Task interface}\\Menu, calibração e edição\\NVS TX; cópia RX em RAM\\\footnotesize Eventos / LCD incremental};
 \node[core,text width=3.75cm] (bt) at (5,-5.4)
   {\textbf{Task botões}\\Recolha de pressões\\\footnotesize Espera por evento};
 \node[queue,text width=3.25cm] (qadc) at (12,5)
-  {\textbf{Queue ADC [1]}\\Brutos e normalizados};
+  {\textbf{Queue ADC [1]}\\Brutos, filtrados e normalizados};
 \node[queue,text width=3.25cm] (qimu) at (12,2.1)
   {\textbf{Queue IMU [1]}\\Última amostra};
 \node[queue,text width=3.25cm] (qbtn) at (5,-3.45)
-  {\textbf{Queue de pressões}\\IDs confirmados};
+  {\textbf{Queue botões [16]}\\IDs confirmados};
 
 % TX: configuração local e pedidos de configuração do RX.
 \node[memory,text width=3.65cm] (cfg) at (11,-1.2)
-  {\textbf{Configuração TX}\\Modo; calibração\\ADC / IMU; dead zones\\Protegida por mutex};
+  {\textbf{Estado partilhado TX}\\Configuração local\\Flaps / Gear (voláteis)\\Protegido por mutex};
 \node[memory,text width=3.35cm] (ntx) at (0,-2.65)
   {\textbf{NVS / Flash TX}\\Parâmetros locais};
 \node[queue,text width=3.7cm] (qcfg) at (11,-5.4)
-  {\textbf{Queue CONFIG}\\Pedidos para o RX};
+  {\textbf{Pedidos remotos [1]}\\GET / SET};
+\node[queue,text width=3.7cm] (qresult) at (11,-7.4) {\textbf{Resultados remotos [1]}\\Configuração / estado / erro};
 \node[core,text width=4.2cm,minimum height=2.65cm] (send) at (17,2.1)
-  {\textbf{Task transmissão}\\Seleção da fonte de controlo\\Envio CONTROL periódico\\Envio CONFIG por pedido\\Gestão de ACK / reenvio};
+  {\textbf{Task transmissão}\\Seleção da fonte de controlo\\Envio CONTROL periódico\\Pedidos GET / SET\\Resposta, ACK e reenvio};
 \node[radio,text width=4.2cm] (ackcb) at (17,-5.4)
-  {\textbf{Callback ESP-NOW TX}\\Receção de CONFIG\_ACK};
+  {\textbf{Callback ESP-NOW TX}\\Receção de resposta / ACK};
 \node[queue,text width=4.2cm] (qack) at (17,-2.6)
-  {\textbf{Queue ACK}\\Confirmações do RX};
+  {\textbf{Respostas ESP-NOW [2]}\\Resposta / ACK};
 \node[core,text width=3.75cm] (mtx) at (0,8.15)
   {\textbf{\texttt{app\_main()}}\\Carrega NVS; inicializa\\recursos e tasks; termina};
 
@@ -57,9 +58,10 @@
 \node[radio,text width=4.2cm] (cb) at (25,2.1)
   {\textbf{Callback ESP-NOW RX}\\Task Wi-Fi (ESP-IDF)\\\footnotesize Cópia sem bloqueio};
 \node[queue,text width=4.2cm] (qrx) at (25,-.6)
-  {\textbf{Queue RX}\\CONTROL / CONFIG};
+  {\textbf{Queue RX [16]}\\CONTROL / GET / SET};
 \node[core,text width=4.2cm,minimum height=2.5cm] (act) at (25,-4.25)
-  {\textbf{Task atuação}\\Validação e tipos de trama\\Curvas, mistura e inversão\\Centro e limites dos servos\\Aplica CONFIG; envia ACK};
+  {\textbf{Task atuação}\\Validação e tipos de trama\\Curvas, mistura e inversão\\Centro, limites e failsafe\\Consulta, aplica; responde};
+\node[memory,text width=3.65cm] (rcfg) at (31.7,2.1) {\textbf{Configuração ativa RX}\\Servos, curvas e mixing};
 \node[memory,text width=3.65cm] (nvs) at (31.7,-.6)
   {\textbf{NVS / Flash RX}\\Configuração dos servos\\Curvas e mixing};
 \node[hardware,text width=3.65cm] (pwm) at (31.7,-4.25)
@@ -83,8 +85,8 @@
 
 % Envolventes do firmware.
 \begin{scope}[on background layer]
-  \draw[frame] (-2.1,-6.8) rectangle (20.45,10.35);
-  \draw[frame] (22.65,-6.8) rectangle (34.05,10.35);
+  \draw[frame] (-2.1,-8.4) rectangle (20.45,10.35);
+  \draw[frame] (22.65,-8.4) rectangle (34.05,10.35);
 \end{scope}
 \node[group title] at (-2.1,10.35) {TX --- ESP32-C6};
 \node[group title] at (22.65,10.35) {RX --- ESP32-C6};
@@ -132,7 +134,9 @@
 % Leitura de ADC bruto pela UI e leitura da calibração pelas tasks.
 \draw[flow,draw=seaBlue,crossing] (qadc.south) -- (12,3.8)
   -- (8.35,3.8) -- (8.35,-.4) -- ([yshift=.8cm]ui.east);
-\node[tag,text=seaBlue,fill=seaInk!3] at (8.35,1.15) {Peek\\brutos};
+\node[tag,text=seaBlue,fill=seaInk!3] at (8.35,1.15) {Peek ADC};
+\draw[flow,draw=seaBlue,crossing] (qimu.south) -- (12,.85) -- (8.75,.85) -- (8.75,-.78) -- ([yshift=.42cm]ui.east);
+\node[tag,text=seaBlue,fill=seaInk!3] at (10.4,.85) {Peek IMU};
 \draw[both,draw=seaViolet,crossing] (ui.east) -- (cfg.west);
 \draw[draw=seaViolet,line width=.85pt,crossing] (cfg.north) -- (11,.15)
   -- (9.1,.15) -- (9.1,6.35);
@@ -140,12 +144,15 @@
 \draw[flow,draw=seaViolet,crossing] (9.1,3.25) -- (5,3.25) -- (imu.north);
 \fill[seaViolet] (9.1,3.25) circle (1.5pt);
 \draw[flow,draw=seaViolet] (cfg.east) -| ([xshift=-1.05cm]send.south);
-\node[tag] at (14.1,-.93) {Modo};
+\node[tag] at (14.1,-.93) {Modo / Flaps / Gear};
 \draw[flow,draw=seaViolet] ([yshift=-.65cm]ui.west) -| ([xshift=.75cm]ntx.north);
 \node[tag] at (1.9,-1.62) {Guardar};
 \draw[flow,crossing] ([xshift=.9cm]ui.south) -- (5.9,-2.55) -| (qcfg.north);
 \draw[flow] (qcfg.east) -- (14.25,-5.4) -- (14.25,.25)
   -| ([xshift=-.3cm]send.south);
+
+\draw[flow,crossing] ([yshift=-.7cm]send.east) -- (19.9,1.4) -- (19.9,-7.4) -- (qresult.east);
+\draw[flow,crossing] (qresult.west) -- (7.95,-7.4) -- (7.95,-1.9) -- ([yshift=-.7cm]ui.east);
 
 % Desenhar as setas de amostragem por último: cruzamentos sem união.
 \draw[flow,crossing] (adc.east) -- (qadc.west);
@@ -156,10 +163,10 @@
 % Comunicação ESP-NOW bidirecional.
 \draw[link] (send.east) -- (cb.west);
 \node[tag,font=\sffamily\small\bfseries,text=seaBlue] at (21.4,2.47) {ESP-NOW};
-\node[tag] at (21.5,1.55) {CONTROL\\CONFIG};
+\node[tag] at (21.5,1.55) {CONTROL\\GET / SET};
 \draw[link] (act.south) -- (25,-6.2) -- (20.95,-6.2)
   |- (ackcb.east);
-\node[tag,text=seaBlue,fill=white] at (21.45,-6.45) {CONFIG\_ACK};
+\node[tag,text=seaBlue,fill=white] at (21.45,-6.45) {RESPONSE / ACK};
 \draw[flow] (ackcb.north) -- (qack.south);
 \draw[flow] ([xshift=.8cm]qack.north) -- ([xshift=.8cm]send.south);
 
@@ -168,9 +175,8 @@
   node[midway,right=4pt,tag] {Envio sem bloqueio};
 \draw[flow] (qrx.south) -- (act.north)
   node[midway,right=4pt,tag] {Receção bloqueante};
-\draw[flow,draw=seaViolet] ([yshift=.5cm]act.east) -- (28.5,-3.75)
-  |- (nvs.west);
-\node[tag] at (29.2,-1.2) {Guardar};
+\draw[both,draw=seaViolet,crossing] ([yshift=.5cm]act.east) -- (29.1,-3.75) |- (rcfg.west);
+\draw[flow,draw=seaViolet] (rcfg.south) -- (nvs.north) node[midway,right=3pt,tag] {Guardar};
 \draw[flow] (act.east) -- (pwm.west);
 \node[tag] at (28.4,-4.65) {\texttt{servo\_set\_us}};
 \draw[io] (pwm.east) -- (servos.west) node[midway,above=3pt,tag] {PWM $\times$4};
@@ -182,20 +188,20 @@
 \draw[io] (drx.north) -- (crx.south);
 
 % Legenda.
-\node[legend title] at (-6.2,-7.55) {Legenda};
-\node[core,legend box] at (-4.65,-8.4) {Task};
-\node[queue,legend box] at (-1.35,-8.4) {Queue};
-\node[memory,legend box] at (1.95,-8.4) {Estado / NVS};
-\node[radio,legend box] at (5.25,-8.4) {Callback};
-\node[resource,legend box] at (8.55,-8.4) {Driver};
-\node[hardware,legend box,text width=3.1cm] at (11.85,-8.4) {Hardware / consola};
-\draw[diagflow] (14.0,-8.4) -- (15.5,-8.4);
-\node[refnode,anchor=west] at (15.65,-8.4) {Publicação de diagnóstico; ponto = junção};
+\node[legend title] at (-6.2,-9.15) {Legenda};
+\node[core,legend box] at (-4.65,-10.0) {Task};
+\node[queue,legend box] at (-1.35,-10.0) {Queue};
+\node[memory,legend box] at (1.95,-10.0) {Estado / NVS};
+\node[radio,legend box] at (5.25,-10.0) {Callback};
+\node[resource,legend box] at (8.55,-10.0) {Driver};
+\node[hardware,legend box,text width=3.1cm] at (11.85,-10.0) {Hardware / consola};
+\draw[diagflow] (14.0,-10.0) -- (15.5,-10.0);
+\node[refnode,anchor=west] at (15.65,-10.0) {Publicação de diagnóstico; ponto = junção};
 
-\node[note] at (-6.2,-10.0)
+\node[note] at (-6.2,-11.6)
   {I2C: transferências serializadas pelo driver; inicialização antes do arranque das tasks.\\
-   NVS: carregamento no arranque; escrita apenas por pedido confirmado, fora do mutex TX. CONFIG\_ACK após aplicação e gravação bem-sucedidas.\\
+   NVS: TX guarda apenas dados locais; RX é fonte de verdade. GET consulta; SET persiste e ativa; ACK confirma. Sem I/O sob mutex TX.\\
    Diagnóstico: snapshots e contadores sincronizados; não consome queues de controlo. Consola interativa adiada.\\
-   Períodos e prioridades numéricas, capacidades das novas queues, política de ACK/reenvio e perda de ligação a definir.};
+   ADC/IMU: 100 Hz; CONTROL: 50 Hz; LCD: até 10 Hz. CONFIG: até 3 tentativas, timeout 250 ms; RX centra após 200 ms sem CONTROL válido.};
 \end{tikzpicture}
 \end{document}
