@@ -5,6 +5,8 @@ CompileFlags:
     - -fno-shrink-wrap
     - -fstrict-volatile-bitfields
     - -fno-tree-switch-conversion
+    - -fno-malloc-dce
+    - -fzero-init-padding-bits=*
 # FreeRTOS.h é obrigatório antes de task.h, mesmo sem símbolos usados diretamente.
 Diagnostics:
   Includes:
