@@ -45,7 +45,7 @@ Validar canais em CONTROL_MIN..CONTROL_MAX; Flaps/Gear só nos extremos. Validar
 
 ## 3. Testes unitários — projeto test_protocol
 
-Escrever os testes em `test_protocol/main/main.c`, usando Unity (TEST_ASSERT_*, RUN_TEST). Cada teste chama diretamente encode/decode; não precisa de Wi-Fi, servos ou segundo ESP32.
+Escrever os testes em `test_protocol/main/main.c`, usando Unity (TEST_ASSERT_*, RUN_TEST). Cada teste chama diretamente encode/decode; não precisa de Wi-Fi, servos ou segundo ESP32. A utilização de Unity é específica deste teste; não é um requisito para os restantes projetos de teste.
 
 | Teste | O que verificar |
 |---|---|

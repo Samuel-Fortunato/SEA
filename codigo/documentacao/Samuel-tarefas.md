@@ -20,6 +20,10 @@ Manter os headers comuns compatíveis com o trabalho do Diogo. A configuração 
 
 A ordem é sugestiva; pode-se testar com amostras e respostas fictícias antes de integrar o protocolo do Diogo.
 
+## Abordagem aos testes
+
+Manter os testes simples, seguindo os projetos de teste existentes: usar `printf`, `ESP_ERROR_CHECK` e comparações diretas, com resultados claros no monitor série. Unity é usado no `test_protocol`; não é obrigatório nos restantes testes. Evitar frameworks, macros e abstrações desnecessárias. Testar o código real do firmware sempre que possível, sem duplicar a implementação.
+
 ## Critérios de conclusão
 
 - Joystick/IMU: valores normalizados corretos, amostras recentes e comportamento coerente nos dois modos.

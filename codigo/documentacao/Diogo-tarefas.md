@@ -19,6 +19,10 @@ Os headers comuns e as interfaces das tasks são o contrato com o Samuel. Não a
 
 A ordem é apenas uma sugestão; as tasks podem ser desenvolvidas com dados simulados.
 
+## Abordagem aos testes
+
+Manter os testes simples, seguindo os projetos de teste existentes: usar `printf`, `ESP_ERROR_CHECK` e comparações diretas, com resultados claros no monitor série. Unity é usado no `test_protocol`; não é obrigatório nos restantes testes. Evitar frameworks, macros e abstrações desnecessárias. Testar o código real do firmware sempre que possível, sem duplicar a implementação.
+
 ## Critérios de conclusão
 
 - Protocolo: testes Unity aprovados, conforme o guia específico.
