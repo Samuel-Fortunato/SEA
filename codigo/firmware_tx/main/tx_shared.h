@@ -97,6 +97,12 @@ typedef struct {
 } tx_context_t;
 
 // Each receives tx_context_t*; main initializes resources before starting tasks.
+/**
+ * @brief Lê e normaliza os quatro eixos dos joysticks a cada 10 ms.
+ * @param arg Contexto TX (tx_context_t*).
+ * @note O main inicializa o driver, a calibração, o mutex e a queue ADC.
+ * Publica apenas amostras válidas; a calibração ativa deve ser validada.
+ */
 void task_joystick(void *arg);
 void task_imu(void *arg);
 void task_buttons(void *arg);
