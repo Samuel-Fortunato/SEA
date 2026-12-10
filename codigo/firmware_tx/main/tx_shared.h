@@ -114,4 +114,9 @@ void task_imu(void *arg);
 void task_buttons(void *arg);
 void task_interface(void *arg);
 void task_transmission(void *arg);
+/**
+ * @brief Apresenta amostras e contadores de diagnóstico no monitor série a 1 Hz.
+ * @param arg Contexto TX (tx_context_t*).
+ * @note Não consome as queues e imprime fora das secções críticas.
+ */
 void task_diagnostics(void *arg);
