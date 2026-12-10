@@ -29,3 +29,13 @@ Atribuição inicial proposta (não identificada no desenho): GPIO19 Flaps, 20 G
 PWM a 50 Hz. Fonte externa de 5 V para os quatro SG90, GND comum com o ESP32. Não alimentar os servos pela DevKit. Limites mecânicos seguros por servo a validar.
 
 SD não incluído no pinout definitivo. Os GPIO dos testes individuais podem diferir.
+
+
+## ESP-NOW — endereços Wi-Fi Station
+
+| Placa | MAC |
+|---|---|
+| TX (Samuel) | `20:6E:F1:18:C1:F4` |
+| RX | `48:F6:EE:D3:E8:E4` (BASE MAC lido por esptool; confirmar na placa RX) |
+
+Canal 1, unicast bidirecional. Usar o MAC Station de 48 bits, não o endereço IEEE 802.15.4 de 64 bits. O TX imprime o seu MAC no arranque; o RX deve registar o MAC TX como peer.

@@ -51,13 +51,15 @@ typedef enum : uint8_t {
 typedef enum : uint8_t { REMOTE_CONFIG_GET, REMOTE_CONFIG_SET } remote_request_type_t;
 typedef enum : uint8_t {
     REMOTE_OK, REMOTE_ERR_INVALID, REMOTE_ERR_STORAGE,
-    REMOTE_ERR_TIMEOUT, REMOTE_ERR_PROTOCOL
+    REMOTE_ERR_TIMEOUT, REMOTE_ERR_PROTOCOL // SET timeout: estado remoto desconhecido
 } remote_status_t;
 
 typedef struct {
     remote_request_type_t type;
     rx_config_t config; // SET only
 } remote_request_t;
+// A interface envia um pedido e consome o resultado antes de iniciar outro.
+// Após timeout SET, consultar via GET antes de voltar a editar a configuração.
 
 typedef struct {
     remote_request_type_t type;
@@ -113,6 +115,12 @@ void task_joystick(void *arg);
 void task_imu(void *arg);
 void task_buttons(void *arg);
 void task_interface(void *arg);
+/**
+ * @brief Envia CONTROL a 50 Hz e gere pedidos CONFIG com apenas um envio ESP-NOW em curso.
+ * @param arg Contexto TX (tx_context_t*).
+ * @note O main regista o peer e os callbacks antes de criar a task.
+ * Suspende CONTROL se as amostras necessárias estiverem ausentes ou antigas.
+ */
 void task_transmission(void *arg);
 /**
  * @brief Apresenta amostras e contadores de diagnóstico no monitor série a 1 Hz.

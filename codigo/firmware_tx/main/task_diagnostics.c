@@ -38,10 +38,19 @@ void task_diagnostics(void *arg)
 		else
 			puts("IMU: waiting for sample");
 
-		printf("Buttons pending: %u | Errors: ADC=%lu IMU=%lu | Button drops=%lu\n\n",
+		printf("Buttons pending: %u | Errors: ADC=%lu IMU=%lu | Button drops=%lu\n",
 			   (unsigned)uxQueueMessagesWaiting(ctx->button_queue),
 			   (unsigned long)diag.adc_errors, (unsigned long)diag.imu_errors,
 			   (unsigned long)diag.button_drops);
+
+		printf("TX: CONTROL sent=%lu | Send errors=%lu | Reply drops=%lu | CONFIG timeouts=%lu",
+			   (unsigned long)diag.control_sent, (unsigned long)diag.send_errors,
+			   (unsigned long)diag.reply_drops, (unsigned long)diag.config_timeouts);
+		if (diag.control_sent)
+			printf(" | Last CONTROL %lld ms ago", (long long)((now - diag.last_control_us) / 1000));
+		if (diag.last_rssi)
+			printf(" | RX RSSI %d dBm", (int)diag.last_rssi);
+		printf("\n\n");
 
 		vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(DIAGNOSTICS_PERIOD_MS));
 	}
