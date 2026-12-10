@@ -106,8 +106,10 @@ esp_err_t mpu6050_read(mpu6050_sample_t *s)
 
     // Lê 14 bytes consecutivos a partir de ACCEL_XOUT_H (0x3B)
     uint8_t reg = 0x3B, buffer[14];
-    ESP_RETURN_ON_ERROR(i2c_master_transmit_receive(dev, &reg, 1, buffer, sizeof(buffer), 100),
-                        "MPU6050", "Failed to read accelerometer, temperature and gyroscope registers");
+    // A aplicação contabiliza os erros de leitura; evitar logs a cada amostra.
+    esp_err_t err = i2c_master_transmit_receive(dev, &reg, 1, buffer, sizeof(buffer), 100);
+    if (err != ESP_OK)
+        return err;
 
     // Ordem dos registos: AX, AY, AZ, TEMP, GX, GY, GZ (2 bytes cada)
     // Converte os valores raw usando a sensibilidade dos ranges configurados
