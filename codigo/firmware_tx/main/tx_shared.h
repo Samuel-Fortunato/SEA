@@ -39,7 +39,7 @@ typedef struct {
 } joystick_sample_t;
 
 typedef struct {
-    int16_t roll_cdeg, pitch_cdeg;
+    int16_t roll_cdeg, pitch_cdeg; // Ângulos medidos, antes da correção dos offsets.
     control_value_t roll, pitch;
     int64_t timestamp_us;
 } imu_sample_t;
@@ -104,6 +104,12 @@ typedef struct {
  * Publica apenas amostras válidas; a calibração ativa deve ser validada.
  */
 void task_joystick(void *arg);
+/**
+ * @brief Estima a inclinação e normaliza Roll e Pitch a cada 10 ms.
+ * @param arg Contexto TX (tx_context_t*).
+ * @note O main inicializa o MPU6050, a calibração, o mutex e a queue IMU.
+ * A estimação pelo acelerómetro pressupõe pouca aceleração linear.
+ */
 void task_imu(void *arg);
 void task_buttons(void *arg);
 void task_interface(void *arg);
