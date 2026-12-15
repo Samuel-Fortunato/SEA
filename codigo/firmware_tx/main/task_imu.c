@@ -2,6 +2,7 @@
 #include "tx_runtime.h"
 #include "mpu6050.h"
 #include "esp_timer.h"
+#include "esp_log.h"
 
 #define RAD_TO_CDEG 5729.57795f
 
@@ -27,6 +28,7 @@ void task_imu(void *arg)
 {
 	tx_context_t *ctx = arg;
 	TickType_t last_wake = xTaskGetTickCount();
+	esp_err_t last_error = ESP_OK;
 
 	// Média móvel dos três eixos do acelerómetro, antes do cálculo dos ângulos.
 	static float history[IMU_SAMPLES][3];
@@ -36,7 +38,12 @@ void task_imu(void *arg)
 	while (1) {
 		mpu6050_sample_t reading;
 
-		if (mpu6050_read(&reading) == ESP_OK) {
+		esp_err_t err = mpu6050_read(&reading);
+		if (err == ESP_OK) {
+			if (last_error != ESP_OK) {
+				ESP_LOGI("IMU", "Sampling recovered");
+				last_error = ESP_OK;
+			}
 			imu_sample_t sample;
 			sample.timestamp_us = esp_timer_get_time();
 
@@ -87,8 +94,18 @@ void task_imu(void *arg)
 			taskENTER_CRITICAL(&ctx->diagnostics_lock);
 			ctx->diagnostics.imu_errors++;
 			taskEXIT_CRITICAL(&ctx->diagnostics_lock);
+			if (err != last_error)
+				ESP_LOGW("IMU", "Sampling failed: %s", esp_err_to_name(err));
+			last_error = err;
+			// Não tentar recuperar períodos perdidos durante uma falha de I/O.
+			vTaskDelay(pdMS_TO_TICKS(INPUT_RETRY_MS));
+			last_wake = xTaskGetTickCount();
+			continue;
 		}
 
-		vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(IMU_PERIOD_MS));
+		if (xTaskDelayUntil(&last_wake, pdMS_TO_TICKS(IMU_PERIOD_MS)) == pdFALSE) {
+			vTaskDelay(1);
+			last_wake = xTaskGetTickCount();
+		}
 	}
 }

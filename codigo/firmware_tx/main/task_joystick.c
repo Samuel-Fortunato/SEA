@@ -1,6 +1,7 @@
 #include "tx_runtime.h"
 #include "joystick.h"
 #include "esp_timer.h"
+#include "esp_log.h"
 
 /**
  * @brief Aplica calibração, dead zone e inversão a um eixo filtrado.
@@ -31,12 +32,18 @@ void task_joystick(void *arg)
 {
 	tx_context_t *ctx = arg;
 	TickType_t last_wake = xTaskGetTickCount();
+	esp_err_t last_error = ESP_OK;
 
 	while (1) {
 		int joystick_raw[JOYSTICK_AXIS_COUNT], joystick_filtered[JOYSTICK_AXIS_COUNT];
 
 		// O driver, inicializado no main, faz a média móvel dos quatro eixos.
-		if (joystick_read_filtered(joystick_raw, joystick_filtered) == ESP_OK) {
+		esp_err_t err = joystick_read_filtered(joystick_raw, joystick_filtered);
+		if (err == ESP_OK) {
+			if (last_error != ESP_OK) {
+				ESP_LOGI("ADC", "Sampling recovered");
+				last_error = ESP_OK;
+			}
 			joystick_sample_t sample;
 			sample.timestamp_us = esp_timer_get_time();
 
@@ -62,8 +69,18 @@ void task_joystick(void *arg)
 			taskENTER_CRITICAL(&ctx->diagnostics_lock);
 			ctx->diagnostics.adc_errors++;
 			taskEXIT_CRITICAL(&ctx->diagnostics_lock);
+			if (err != last_error)
+				ESP_LOGW("ADC", "Sampling failed: %s", esp_err_to_name(err));
+			last_error = err;
+			// Não tentar recuperar períodos perdidos durante uma falha de I/O.
+			vTaskDelay(pdMS_TO_TICKS(INPUT_RETRY_MS));
+			last_wake = xTaskGetTickCount();
+			continue;
 		}
 
-		vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(JOYSTICK_PERIOD_MS));
+		if (xTaskDelayUntil(&last_wake, pdMS_TO_TICKS(JOYSTICK_PERIOD_MS)) == pdFALSE) {
+			vTaskDelay(1);
+			last_wake = xTaskGetTickCount();
+		}
 	}
 }
