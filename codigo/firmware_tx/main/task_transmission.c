@@ -1,5 +1,5 @@
 #include <string.h>
-#include "tx_shared.h"
+#include "tx_runtime.h"
 #include "esp_now.h"
 #include "esp_random.h"
 #include "esp_timer.h"
@@ -77,7 +77,7 @@ static void record_send(tx_context_t *ctx, packet_type_t type, bool success, int
  * @brief Publica o resultado e termina o pedido de configuração ativo.
  */
 static void finish_config(tx_context_t *ctx, pending_config_t *pending,
-						  remote_status_t status, const rx_config_t *config)
+						  remote_status_t status, const rx_settings_t *config)
 {
 	remote_result_t result = { .type = pending->type, .status = status };
 	if (config)

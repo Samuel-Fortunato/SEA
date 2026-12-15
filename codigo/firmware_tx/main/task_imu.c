@@ -1,9 +1,11 @@
 #include <math.h>
-#include "tx_shared.h"
+#include "tx_runtime.h"
 #include "mpu6050.h"
 #include "esp_timer.h"
 
 #define RAD_TO_CDEG 5729.57795f
+
+static_assert(IMU_SAMPLES > 0);
 
 /**
  * @brief Converte um ângulo relativo ao centro calibrado num valor de controlo.
@@ -26,6 +28,11 @@ void task_imu(void *arg)
 	tx_context_t *ctx = arg;
 	TickType_t last_wake = xTaskGetTickCount();
 
+	// Média móvel dos três eixos do acelerómetro, antes do cálculo dos ângulos.
+	static float history[IMU_SAMPLES][3];
+	float sum[3] = {0};
+	unsigned head = 0, count = 0;
+
 	while (1) {
 		mpu6050_sample_t reading;
 
@@ -34,10 +41,21 @@ void task_imu(void *arg)
 			sample.timestamp_us = esp_timer_get_time();
 
 			// Referencial da breadboard: X para a frente, Y para a esquerda, Z para cima.
-			// Mesma orientação do sensor que no teste do MPU6050.
-			float ax = -reading.ax;
-			float ay = reading.az;
-			float az = reading.ay;
+			// Sensor montado com Z positivo para cima; assumir X e Y alinhados.
+			const float acceleration[3] = {reading.ax, reading.ay, reading.az};
+			if (count < IMU_SAMPLES)
+				count++;
+
+			for (unsigned i = 0; i < 3; i++) {
+				sum[i] -= history[head][i];
+				history[head][i] = acceleration[i];
+				sum[i] += acceleration[i];
+			}
+			head = (head + 1) % IMU_SAMPLES;
+
+			float ax = sum[0] / count;
+			float ay = sum[1] / count;
+			float az = sum[2] / count;
 
 			// Inclinação pelo acelerómetro, válida sobretudo em repouso.
 			sample.roll_cdeg = (int16_t)lroundf(atan2f(ay, az) * RAD_TO_CDEG);

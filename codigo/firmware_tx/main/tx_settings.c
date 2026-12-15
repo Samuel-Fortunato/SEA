@@ -1,21 +1,21 @@
-#include "tx_config.h"
+#include "tx_settings.h"
 #include "joystick.h"
 #include "nvs.h"
 
 // O teste usa outro namespace para não modificar a configuração real do TX.
-#ifndef TX_CONFIG_NVS_NAMESPACE
-#define TX_CONFIG_NVS_NAMESPACE "sea_tx"
+#ifndef TX_SETTINGS_NVS_NAMESPACE
+#define TX_SETTINGS_NVS_NAMESPACE "sea_tx"
 #endif
 
 // A configuração é local à placa. Mudar a versão da chave se a struct mudar.
 static const char *const config_key = "config_v1";
 
-void tx_config_defaults(tx_config_t *config)
+void tx_settings_defaults(tx_settings_t *config)
 {
 	if (!config)
 		return;
 
-	*config = (tx_config_t) { .mode = MODE_JOYSTICK };
+	*config = (tx_settings_t) { .mode = MODE_JOYSTICK };
 
 	// Calibração inicial dos quatro eixos ADC (12 bits).
 	for (unsigned i = 0; i < JOYSTICK_AXIS_COUNT; i++) {
@@ -37,7 +37,7 @@ void tx_config_defaults(tx_config_t *config)
 	}
 }
 
-bool tx_config_valid(const tx_config_t *config)
+bool tx_settings_valid(const tx_settings_t *config)
 {
 	if (!config || (config->mode != MODE_JOYSTICK && config->mode != MODE_IMU))
 		return false;
@@ -68,30 +68,30 @@ bool tx_config_valid(const tx_config_t *config)
 	return true;
 }
 
-esp_err_t tx_config_load(tx_config_t *config)
+esp_err_t tx_settings_load(tx_settings_t *config)
 {
 	if (!config)
 		return ESP_ERR_INVALID_ARG;
 
 	nvs_handle_t handle;
-	esp_err_t err = nvs_open(TX_CONFIG_NVS_NAMESPACE, NVS_READONLY, &handle);
+	esp_err_t err = nvs_open(TX_SETTINGS_NVS_NAMESPACE, NVS_READONLY, &handle);
 
 	// Primeiro arranque: ainda não existe o namespace.
 	if (err == ESP_ERR_NVS_NOT_FOUND) {
-		tx_config_defaults(config);
+		tx_settings_defaults(config);
 		return ESP_OK;
 	}
 	if (err != ESP_OK)
 		return err;
 
 	// Ler para uma variável temporária para não alterar config em caso de erro.
-	tx_config_t stored;
+	tx_settings_t stored;
 	size_t size = sizeof(stored);
 	err = nvs_get_blob(handle, config_key, &stored, &size);
 	nvs_close(handle);
 
 	if (err == ESP_ERR_NVS_NOT_FOUND) {
-		tx_config_defaults(config);
+		tx_settings_defaults(config);
 		return ESP_OK;
 	}
 	if (err == ESP_ERR_NVS_INVALID_LENGTH)
@@ -100,20 +100,20 @@ esp_err_t tx_config_load(tx_config_t *config)
 		return err;
 	if (size != sizeof(stored))
 		return ESP_ERR_INVALID_SIZE;
-	if (!tx_config_valid(&stored))
+	if (!tx_settings_valid(&stored))
 		return ESP_ERR_INVALID_ARG;
 
 	*config = stored;
 	return ESP_OK;
 }
 
-esp_err_t tx_config_save(const tx_config_t *config)
+esp_err_t tx_settings_save(const tx_settings_t *config)
 {
-	if (!tx_config_valid(config))
+	if (!tx_settings_valid(config))
 		return ESP_ERR_INVALID_ARG;
 
 	nvs_handle_t handle;
-	esp_err_t err = nvs_open(TX_CONFIG_NVS_NAMESPACE, NVS_READWRITE, &handle);
+	esp_err_t err = nvs_open(TX_SETTINGS_NVS_NAMESPACE, NVS_READWRITE, &handle);
 	if (err != ESP_OK)
 		return err;
 

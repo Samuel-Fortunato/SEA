@@ -9,9 +9,9 @@
 #define TX_I2C_SDA GPIO_NUM_6
 #define TX_I2C_SCL GPIO_NUM_7
 #define TX_I2C_HZ 100000
-// Proposed button order; physical GPIO19..23 confirmed.
+// Ordem física (esquerda -> direita): Flaps, Down, OK, Up, Gear.
 #define TX_BTN_FLAPS GPIO_NUM_19
 #define TX_BTN_GEAR GPIO_NUM_20
-#define TX_BTN_UP GPIO_NUM_21
-#define TX_BTN_DOWN GPIO_NUM_22
+#define TX_BTN_UP GPIO_NUM_22
+#define TX_BTN_DOWN GPIO_NUM_21
 #define TX_BTN_OK GPIO_NUM_23

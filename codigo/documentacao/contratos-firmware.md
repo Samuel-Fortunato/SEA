@@ -18,8 +18,8 @@ Unicast bidirecional, MACs e canal a configurar na inicialização; canal inicia
 |---|---:|---:|---|
 | CONTROL | 1 | 20 | 6 × i16 |
 | CONFIG_GET | 2 | 8 | — |
-| CONFIG_RESPONSE | 3 | 96 | rx_config_t serializada |
-| CONFIG_SET | 4 | 96 | rx_config_t serializada |
+| CONFIG_RESPONSE | 3 | 96 | rx_settings_t serializada |
+| CONFIG_SET | 4 | 96 | rx_settings_t serializada |
 | CONFIG_ACK | 5 | 9 | status u8 |
 
 Cabeçalho (8 B): versão u8, tipo u8, sequência u16, sessão u32 (gerada no arranque TX). Respostas repetem sessão/sequência do pedido. Contadores CONTROL e CONFIG independentes; comparar sequência modularmente. CONFIG: um pedido em curso, até 3 tentativas totais, timeout 250 ms, CONTROL continua a 50 Hz. Repetir ACK sem regravar configuração idêntica. Timeout SET significa estado desconhecido; consultar novamente.

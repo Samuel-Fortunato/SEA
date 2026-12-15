@@ -12,7 +12,7 @@ Os headers comuns e as interfaces das tasks são o contrato com o Samuel. Não a
 |---|---|---|
 | 1 | `components/protocol/protocol.c`, `test_protocol/main/main.c` | Serialização e testes dos cinco tipos de pacote; seguir [Diogo-protocol.md](Diogo-protocol.md). |
 | 2 | `firmware_tx/main/task_buttons.c` | Esperar por pressões confirmadas com o driver push_button e enviar o ID para button_queue. Não interpretar menu, Flaps ou Gear. |
-| 3 | `firmware_rx/main/rx_config.c` | Defaults, validação, carregamento e gravação da configuração RX na NVS. |
+| 3 | `firmware_rx/main/rx_settings.c` | Defaults, validação, carregamento e gravação da configuração RX na NVS. |
 | 4 | `firmware_rx/main/task_actuation.c` | Processar CONTROL, GET e SET; aplicar curvas, mixing, saturação, inversão e conversão PWM; implementar failsafe e respostas. |
 | 5 | `firmware_rx/main/main.c` | Inicializar drivers, NVS, contexto, queue, peer e callbacks; criar tasks segundo os contratos. |
 | 6 | `firmware_rx/main/task_diagnostics.c` | Publicar snapshots/contadores a 1 Hz; não consumir a queue RX. |

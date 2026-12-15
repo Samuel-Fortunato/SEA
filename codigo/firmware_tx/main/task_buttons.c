@@ -10,7 +10,7 @@
  *   flanco 1->0 no pino -> ISR do driver (bloqueio de 50 ms) -> fila interna do driver
  *   -> push_button_wait_press() (confirmação de 20 ms) -> esta task -> button_queue
  *
- * Contrato com o resto do firmware (contratos-firmware.md e tx_shared.h):
+ * Contrato com o resto do firmware (contratos-firmware.md e tx_runtime.h):
  *   - Prioridade TX_BUTTON_PRIORITY (4), stack TX_BUTTON_STACK_BYTES (2048 B), por evento.
  *   - O argumento da task é um tx_context_t* criado pelo main.c ANTES de criar a task.
  *   - O main.c tem de criar a fila assim:
@@ -22,7 +22,7 @@
  *     descartado e conta-se em ctx->diagnostics.button_drops (diagnóstico de queue cheia).
  *
  * Ligação física (pinout.md): botão entre o GPIO e o GND, pull-up interno.
- *   GPIO19 Flaps, GPIO20 Gear, GPIO21 Up, GPIO22 Down, GPIO23 OK (definidos em tx_pinout.h).
+ *   GPIO19 Flaps, GPIO20 Gear, GPIO21 Down, GPIO22 Up, GPIO23 OK (definidos em tx_pinout.h).
  */
 
 #include <stdbool.h>        // tipo bool
@@ -31,7 +31,7 @@
 #include "esp_log.h"        // ESP_LOGI / ESP_LOGW / ESP_LOGE (mensagens no monitor série)
 #include "push_button.h"    // driver dos botões por interrupção (push_button_t, init, wait_press)
 #include "tx_pinout.h"      // GPIO de cada botão (TX_BTN_FLAPS, TX_BTN_GEAR, ...)
-#include "tx_shared.h"      // tx_context_t, button_id_t, BTN_COUNT, task_buttons()
+#include "tx_runtime.h"      // tx_context_t, button_id_t, BTN_COUNT, task_buttons()
 
 /*
  * TAG
@@ -49,8 +49,8 @@ static const char *TAG = "TASK_BUTTONS";
 static const gpio_num_t button_pins[BTN_COUNT] = {
     [BTN_FLAPS] = TX_BTN_FLAPS,     // GPIO19
     [BTN_GEAR]  = TX_BTN_GEAR,      // GPIO20
-    [BTN_UP]    = TX_BTN_UP,        // GPIO21
-    [BTN_DOWN]  = TX_BTN_DOWN,      // GPIO22
+    [BTN_UP]    = TX_BTN_UP,        // GPIO22
+    [BTN_DOWN]  = TX_BTN_DOWN,      // GPIO21
     [BTN_OK]    = TX_BTN_OK,        // GPIO23
 };
 

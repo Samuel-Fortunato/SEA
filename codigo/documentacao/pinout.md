@@ -15,7 +15,7 @@ I²C partilhado: SDA e SCL com pull-ups de 4,7 kΩ para 3,3 V; bus a 100 kHz.
 
 **LCD:** alimentação a 3,3 V confirmada pela equipa (06/12/2026); o desenho anterior indicava 5 V. Não ligar pull-ups a 5 V ao bus.
 
-Atribuição inicial proposta (não identificada no desenho): GPIO19 Flaps, 20 Gear, 21 Up, 22 Down, 23 OK. Pode ser trocada no header de pinout.
+Botões sob o LCD, da esquerda para a direita: Flaps/Back (GPIO19), Down (GPIO21), OK (GPIO23), Up (GPIO22), Gear/Home (GPIO20). As legendas ocupam cinco zonas de quatro caracteres na última linha. A atribuição lógica dos GPIO mantém-se no header de pinout.
 
 ## RX — Módulo de atuação
 

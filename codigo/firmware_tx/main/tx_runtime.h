@@ -5,31 +5,7 @@
 #include "freertos/task.h"
 #include "protocol.h"
 #include "tx_config.h"
-
-#define TX_ADC_QUEUE_LEN 1
-#define TX_IMU_QUEUE_LEN 1
-#define TX_BUTTON_QUEUE_LEN 16
-#define TX_REQUEST_QUEUE_LEN 1
-#define TX_REPLY_QUEUE_LEN 2
-#define TX_RESULT_QUEUE_LEN 1
-#define JOYSTICK_PERIOD_MS 10
-#define IMU_PERIOD_MS 10
-#define UI_REFRESH_MS 100
-#define DIAGNOSTICS_PERIOD_MS 1000
-#define TX_INPUT_MAX_AGE_MS 100 // initial value, tune in integration
-
-#define TX_TRANSMISSION_PRIORITY 6
-#define TX_JOYSTICK_PRIORITY 5
-#define TX_IMU_PRIORITY 5
-#define TX_BUTTON_PRIORITY 4
-#define TX_INTERFACE_PRIORITY 3
-#define TX_DIAGNOSTICS_PRIORITY 1
-#define TX_TRANSMISSION_STACK_BYTES 4096
-#define TX_JOYSTICK_STACK_BYTES 3072
-#define TX_IMU_STACK_BYTES 4096
-#define TX_BUTTON_STACK_BYTES 2048
-#define TX_INTERFACE_STACK_BYTES 4096
-#define TX_DIAGNOSTICS_STACK_BYTES 4096
+#include "tx_settings.h"
 
 typedef struct {
     uint16_t raw[JOYSTICK_AXIS_COUNT];
@@ -56,7 +32,7 @@ typedef enum : uint8_t {
 
 typedef struct {
     remote_request_type_t type;
-    rx_config_t config; // SET only
+    rx_settings_t config; // SET only
 } remote_request_t;
 // A interface envia um pedido e consome o resultado antes de iniciar outro.
 // Após timeout SET, consultar via GET antes de voltar a editar a configuração.
@@ -64,7 +40,7 @@ typedef struct {
 typedef struct {
     remote_request_type_t type;
     remote_status_t status;
-    rx_config_t config; // successful GET only
+    rx_settings_t config; // successful GET only
 } remote_result_t;
 
 // Wi-Fi callback copies bytes before returning; task validates and decodes.
@@ -76,7 +52,7 @@ typedef struct {
 } tx_reply_t;
 
 typedef struct {
-    tx_config_t config;
+    tx_settings_t config;
     bool flaps, gear; // volatile operational state, not NVS
 } tx_state_t;
 
@@ -110,6 +86,7 @@ void task_joystick(void *arg);
  * @brief Estima a inclinação e normaliza Roll e Pitch a cada 10 ms.
  * @param arg Contexto TX (tx_context_t*).
  * @note O main inicializa o MPU6050, a calibração, o mutex e a queue IMU.
+ * Aplica uma média móvel ao acelerómetro antes de calcular os ângulos.
  * A estimação pelo acelerómetro pressupõe pouca aceleração linear.
  */
 void task_imu(void *arg);

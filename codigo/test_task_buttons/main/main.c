@@ -17,7 +17,7 @@
 #include "freertos/task.h"      // xTaskCreate, vTaskDelay
 #include "freertos/queue.h"     // xQueueCreate, xQueueReceive
 #include "esp_err.h"            // ESP_ERROR_CHECK
-#include "tx_shared.h"          // tx_context_t, button_id_t, task_buttons(), constantes
+#include "tx_runtime.h"          // tx_context_t, button_id_t, task_buttons(), constantes
 
 /*
  * FILL_PHASE_MS
@@ -86,7 +86,7 @@ void app_main(void)
         return;
     }
 
-    // 2. Criar a task com a prioridade e stack do contrato (tx_shared.h)
+    // 2. Criar a task com a prioridade e stack do contrato (tx_runtime.h)
     if (xTaskCreate(task_buttons, "buttons", TX_BUTTON_STACK_BYTES, &ctx,
                     TX_BUTTON_PRIORITY, NULL) != pdPASS) {
         printf("ERRO: nao foi possivel criar task_buttons\n");

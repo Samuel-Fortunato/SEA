@@ -10,7 +10,7 @@ Manter os headers comuns compatíveis com o trabalho do Diogo. A configuração 
 
 | Ordem sugerida | Ficheiro(s) | O que implementar |
 |---|---|---|
-| 1 | `firmware_tx/main/tx_config.c` | Defaults, validação, persistência da configuração local. |
+| 1 | `firmware_tx/main/tx_settings.c` | Defaults, validação, persistência da configuração local. |
 | 2 | `firmware_tx/main/task_joystick.c` | Amostragem, filtragem, calibração, dead zone e normalização; publicar na queue ADC. |
 | 3 | `firmware_tx/main/task_imu.c` | Estimar inclinação, aplicar calibração e normalizar Roll/Pitch; publicar na queue IMU. |
 | 4 | `firmware_tx/main/task_interface.c` | Menu LCD incremental, calibração local, estados Flaps/Gear e consulta/edição remota através das queues. |

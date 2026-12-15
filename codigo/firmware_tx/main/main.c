@@ -6,7 +6,7 @@
 #include "joystick.h"
 #include "mpu6050.h"
 #include "lcd.h"
-#include "tx_shared.h"
+#include "tx_runtime.h"
 #include "tx_pinout.h"
 
 // O contexto e o bus existem durante toda a execução do firmware.
@@ -111,7 +111,7 @@ static void init_resources(void)
 static void init_peripherals(void)
 {
 	const adc_channel_t channels[] = { TX_J1_X, TX_J1_Y, TX_J2_X, TX_J2_Y };
-	ESP_ERROR_CHECK(joystick_init(channels, JOYSTICK_AXIS_COUNT, 10));
+	ESP_ERROR_CHECK(joystick_init(channels, JOYSTICK_AXIS_COUNT, JOYSTICK_SAMPLES));
 
 	// MPU6050 e LCD usam o mesmo bus I2C, com pull-ups externos.
 	const i2c_master_bus_config_t bus_config = {
@@ -135,7 +135,7 @@ void app_main(void)
 {
 	// radio_init também inicializa NVS; não apagar a flash em caso de erro.
 	ESP_ERROR_CHECK(radio_init(1, WIFI_PS_NONE, RADIO_TX_POWER_DEFAULT));
-	ESP_ERROR_CHECK(tx_config_load(&ctx.state.config));
+	ESP_ERROR_CHECK(tx_settings_load(&ctx.state.config));
 	init_resources();
 	init_peripherals();
 	bool peer_ready = init_peer();
@@ -155,9 +155,9 @@ void app_main(void)
 		ESP_ERROR_CHECK(xTaskCreate(task_transmission, "transmission", TX_TRANSMISSION_STACK_BYTES,
 											 &ctx, TX_TRANSMISSION_PRIORITY, &ctx.transmission_task) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
 
-	// TODO: arrancar interface quando estiver implementada.
-	ESP_LOGI("FIRMWARE_TX", "Local peripherals started; menu pending");
-	ESP_ERROR_CHECK(lcd_line(1, "Local inputs ready"));
-	ESP_ERROR_CHECK(lcd_line(2, peer_ready ? "ESP-NOW active" : "Set RX MAC"));
-	ESP_ERROR_CHECK(lcd_line(3, "Menu pending"));
+	// A partir daqui, apenas a task_interface escreve no LCD.
+	ESP_ERROR_CHECK(xTaskCreate(task_interface, "interface", TX_INTERFACE_STACK_BYTES,
+							   &ctx, TX_INTERFACE_PRIORITY, NULL) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
+
+	ESP_LOGI("FIRMWARE_TX", "TX tasks started");
 }

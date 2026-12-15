@@ -39,7 +39,7 @@ typedef struct {
     packet_header_t header;
     union {
         control_data_t control;
-        rx_config_t config; // SET and RESPONSE
+        rx_settings_t config; // SET and RESPONSE
         config_status_t status; // ACK
     } payload;
 } protocol_packet_t;

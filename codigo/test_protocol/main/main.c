@@ -126,7 +126,7 @@ static void set_header(packet_header_t *header, packet_type_t type,
  *
  * @param config [out] Configuração preenchida.
  */
-static void make_test_config(rx_config_t *config)
+static void make_test_config(rx_settings_t *config)
 {
     /* Valores de cada servo: {min, centro, max, invertido}. */
     static const uint16_t servo_values[SERVO_COUNT][3] = {
@@ -179,7 +179,7 @@ static void assert_header_equal(const packet_header_t *expected, const packet_he
  * @brief Compara duas configurações RX campo a campo (sem memcmp, por causa
  *        do padding das structs).
  */
-static void assert_config_equal(const rx_config_t *expected, const rx_config_t *actual)
+static void assert_config_equal(const rx_settings_t *expected, const rx_settings_t *actual)
 {
     for (size_t i = 0; i < SERVO_COUNT; i++) {
         TEST_ASSERT_EQUAL_UINT16(expected->servos[i].min_us, actual->servos[i].min_us);

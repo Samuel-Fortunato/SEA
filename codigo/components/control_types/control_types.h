@@ -43,7 +43,7 @@ typedef struct {
     servo_config_t servos[SERVO_COUNT];
     curve_config_t curves[CH_COUNT];
     int16_t mixing[SERVO_COUNT][CH_COUNT]; // 1000 = unity
-} rx_config_t;
+} rx_settings_t;
 
 static_assert(sizeof(control_mode_t) == 1);
 static_assert(sizeof(curve_type_t) == 1);

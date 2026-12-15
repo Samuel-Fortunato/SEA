@@ -268,13 +268,13 @@ static bool curve_type_valid(uint8_t type)
  *        validar: tipo de curva conhecido e intensidade 0..100.
  *
  * A validação física/semântica (min < centro < max, limites seguros, ...)
- * NÃO é feita aqui; pertence a rx_config_valid() no firmware RX. O campo
+ * NÃO é feita aqui; pertence a rx_settings_valid() no firmware RX. O campo
  * inverted é bool, por isso no encode só pode valer false/true.
  *
  * @param config Configuração a verificar.
  * @return true se todos os campos forem representáveis no formato v1.
  */
-static bool config_wire_valid(const rx_config_t *config)
+static bool config_wire_valid(const rx_settings_t *config)
 {
     for (size_t ch = 0; ch < CH_COUNT; ch++) {
         if (!curve_type_valid((uint8_t)config->curves[ch].type)) {
@@ -316,7 +316,7 @@ static bool config_status_valid(uint8_t status)
  * @param buf    Buffer de destino com pelo menos 96 bytes (já verificado).
  * @param config Configuração a escrever (já validada).
  */
-static void encode_config(uint8_t *buf, const rx_config_t *config)
+static void encode_config(uint8_t *buf, const rx_settings_t *config)
 {
     for (size_t i = 0; i < SERVO_COUNT; i++) {
         size_t off = OFF_CFG_SERVOS + i * WIRE_SERVO_SIZE; /* início do servo i */
@@ -354,7 +354,7 @@ static void encode_config(uint8_t *buf, const rx_config_t *config)
  * @param config [out] Configuração descodificada (só é válida se devolver true).
  * @return true se todos os campos forem válidos.
  */
-static bool decode_config(const uint8_t *buf, rx_config_t *config)
+static bool decode_config(const uint8_t *buf, rx_settings_t *config)
 {
     for (size_t i = 0; i < SERVO_COUNT; i++) {
         size_t off = OFF_CFG_SERVOS + i * WIRE_SERVO_SIZE;

@@ -3,13 +3,7 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "protocol.h"
-
-#define RX_QUEUE_LEN 16
-#define DIAGNOSTICS_PERIOD_MS 1000
-#define RX_ACTUATION_PRIORITY 5
-#define RX_DIAGNOSTICS_PRIORITY 1
-#define RX_ACTUATION_STACK_BYTES 4096
-#define RX_DIAGNOSTICS_STACK_BYTES 4096
+#include "rx_config.h"
 
 typedef enum : uint8_t {
     RX_WAITING, RX_CONNECTED, RX_FAILSAFE
@@ -34,7 +28,7 @@ typedef struct {
 typedef struct {
     uint8_t peer_mac[6]; // TX station MAC, set before registering callbacks
     QueueHandle_t rx_queue;
-    rx_config_t config; // main loads; actuation task sole owner thereafter
+    rx_settings_t config; // main loads; actuation task sole owner thereafter
     portMUX_TYPE diagnostics_lock;
     rx_diagnostics_t diagnostics;
     TaskHandle_t actuation_task; // send completion notification if used

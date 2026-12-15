@@ -1,9 +1,8 @@
 #pragma once
-#include "control_types.h"
-#include "esp_err.h"
 
-// TODO: validate against fixed safe hardware bounds, versioned NVS and defaults.
-void rx_config_defaults(rx_config_t *config);
-bool rx_config_valid(const rx_config_t *config);
-esp_err_t rx_config_load(rx_config_t *config);
-esp_err_t rx_config_save(const rx_config_t *config);
+#define RX_QUEUE_LEN 16
+#define DIAGNOSTICS_PERIOD_MS 1000
+#define RX_ACTUATION_PRIORITY 5
+#define RX_DIAGNOSTICS_PRIORITY 1
+#define RX_ACTUATION_STACK_BYTES 4096
+#define RX_DIAGNOSTICS_STACK_BYTES 4096

@@ -1,9 +1,9 @@
 #include <stdio.h>
-#include "tx_config.h"
+#include "tx_settings.h"
 #include "nvs_flash.h"
 
 // Comparar os campos, não os bytes de padding das structs.
-static bool same_config(const tx_config_t *a, const tx_config_t *b)
+static bool same_config(const tx_settings_t *a, const tx_settings_t *b)
 {
 	if (a->mode != b->mode)
 		return false;
@@ -37,17 +37,17 @@ void app_main(void)
 	// ESP_ERROR_CHECK(nvs_commit(handle));
 	// nvs_close(handle);
 
-	tx_config_t defaults, config, stored;
-	tx_config_defaults(&defaults);
+	tx_settings_t defaults, config, stored;
+	tx_settings_defaults(&defaults);
 
 	puts("\n---------- TX configuration test ----------");
 
 	// No primeiro arranque lê os defaults; após RESET lê os valores guardados.
-	ESP_ERROR_CHECK(tx_config_load(&config));
-	printf("Default configuration is valid: %s\n", tx_config_valid(&defaults) ? "PASS" : "FAIL");
+	ESP_ERROR_CHECK(tx_settings_load(&config));
+	printf("Default configuration is valid: %s\n", tx_settings_valid(&defaults) ? "PASS" : "FAIL");
 
 	// Simular uma calibração e uma alteração de modo.
-	tx_config_t example = defaults;
+	tx_settings_t example = defaults;
 	example.mode = MODE_IMU;
 	for (unsigned i = 0; i < JOYSTICK_AXIS_COUNT; i++) {
 		example.axes[i].min = 100 + i;
@@ -68,24 +68,24 @@ void app_main(void)
 
 	// Guardar uma vez e voltar a ler da NVS.
 	if (!boot_saved)
-		ESP_ERROR_CHECK(tx_config_save(&example));
+		ESP_ERROR_CHECK(tx_settings_save(&example));
 
-	ESP_ERROR_CHECK(tx_config_load(&stored));
+	ESP_ERROR_CHECK(tx_settings_load(&stored));
 	bool readback_ok = same_config(&example, &stored);
 	printf("Modified settings saved and read back: %s\n", readback_ok ? "PASS" : "FAIL");
 
 	// Uma configuração inválida não pode substituir a que foi guardada.
 	config = example;
 	config.axes[0].center = config.axes[0].min;
-	bool invalid_rejected = !tx_config_valid(&config) &&
-									tx_config_save(&config) == ESP_ERR_INVALID_ARG;
-	ESP_ERROR_CHECK(tx_config_load(&stored));
+	bool invalid_rejected = !tx_settings_valid(&config) &&
+									tx_settings_save(&config) == ESP_ERR_INVALID_ARG;
+	ESP_ERROR_CHECK(tx_settings_load(&stored));
 	bool preserved = same_config(&example, &stored);
 	printf("Invalid joystick calibration rejected: %s\n", invalid_rejected ? "PASS" : "FAIL");
 	printf("Saved settings unchanged after invalid save: %s\n", preserved ? "PASS" : "FAIL");
 
 	puts("\n-------------------------------------------");
-	printf("TEST RESULT: %s\n", tx_config_valid(&defaults) && (boot_defaults || boot_saved) &&
+	printf("TEST RESULT: %s\n", tx_settings_valid(&defaults) && (boot_defaults || boot_saved) &&
 			 readback_ok && invalid_rejected && preserved ? "PASS" : "FAIL");
 	if (!boot_saved)
 		puts("Press RESET to confirm persistence.");

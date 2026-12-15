@@ -41,7 +41,7 @@ Configuração RX, tanto SET como RESPONSE:
 | 36–47 | 6 curvas × 2 B: type u8 (0 linear, 1 expo, 2 S), intensity u8 (0–100) |
 | 48–95 | 24 coeficientes mixing i16 LE, primeiro todos os canais do servo 1, depois servo 2, 3, 4 |
 
-Validar canais em CONTROL_MIN..CONTROL_MAX; Flaps/Gear só nos extremos. Validar enum e booleanos antes de converter, intensidade 0–100. A validação física/semântica da configuração (min < centro < max, limites seguros, etc.) pertence a rx_config_valid(), não à serialização. Se um SET puder ser associado a um pedido válido mas contiver campos inválidos, a atuação deve responder CONFIG_ERR_INVALID (quando conseguir validar o cabeçalho); não aplicar a configuração.
+Validar canais em CONTROL_MIN..CONTROL_MAX; Flaps/Gear só nos extremos. Validar enum e booleanos antes de converter, intensidade 0–100. A validação física/semântica da configuração (min < centro < max, limites seguros, etc.) pertence a rx_settings_valid(), não à serialização. Se um SET puder ser associado a um pedido válido mas contiver campos inválidos, a atuação deve responder CONFIG_ERR_INVALID (quando conseguir validar o cabeçalho); não aplicar a configuração.
 
 ## 3. Testes unitários — projeto test_protocol
 
