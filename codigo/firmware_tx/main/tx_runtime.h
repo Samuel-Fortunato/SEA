@@ -58,7 +58,7 @@ typedef struct {
 
 typedef struct {
     uint32_t adc_errors, imu_errors, button_drops;
-    uint32_t control_sent, send_errors, reply_drops, config_timeouts;
+    uint32_t control_sent, send_errors, callback_timeouts, reply_drops, config_timeouts;
     int8_t last_rssi;
     int64_t last_control_us;
 } tx_diagnostics_t;

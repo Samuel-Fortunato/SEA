@@ -3,9 +3,6 @@
 #include "esp_now.h"
 #include "esp_random.h"
 #include "esp_timer.h"
-#include "esp_log.h"
-
-#define SEND_CALLBACK_TIMEOUT_MS 100
 
 /**
  * @brief Constrói os canais de controlo a partir de amostras recentes.
@@ -213,6 +210,7 @@ void task_transmission(void *arg)
 	packet_type_t sent_type = PACKET_CONTROL;
 	bool send_in_progress = false, callback_timed_out = false;
 	bool last_was_control = false;
+	unsigned control_failures = 0;
 
 	while (1) {
 		process_replies(ctx, &pending);
@@ -221,11 +219,12 @@ void task_transmission(void *arg)
 		check_config_timeout(ctx, &pending, now);
 
 		if (send_in_progress && !callback_timed_out &&
-			now - sent_us >= SEND_CALLBACK_TIMEOUT_MS * 1000) {
+			now - sent_us >= TX_SEND_CALLBACK_TIMEOUT_MS * 1000) {
 			// Não iniciar outro envio: um callback atrasado poderia ser confundido com o seguinte.
 			callback_timed_out = true;
-			record_send(ctx, sent_type, false, sent_us);
-			ESP_LOGW("TX", "Send callback timeout; waiting for completion");
+			taskENTER_CRITICAL(&ctx->diagnostics_lock);
+			ctx->diagnostics.callback_timeouts++;
+			taskEXIT_CRITICAL(&ctx->diagnostics_lock);
 		}
 
 		if (!send_in_progress) {
@@ -269,6 +268,12 @@ void task_transmission(void *arg)
 						control_sequence++;
 				} else {
 					record_send(ctx, sent_type, false, sent_us);
+					if (last_was_control) {
+						if (control_failures < TX_CONTROL_FAILURES_BEFORE_BACKOFF)
+							control_failures++;
+						if (control_failures >= TX_CONTROL_FAILURES_BEFORE_BACKOFF)
+							next_control_us = esp_timer_get_time() + TX_CONTROL_RETRY_MS * 1000;
+					}
 					// Erros do driver podem ser transitórios; os de serialização não.
 					if (!last_was_control &&
 						(err == ESP_ERR_INVALID_ARG || err == ESP_ERR_INVALID_SIZE ||
@@ -293,8 +298,19 @@ void task_transmission(void *arg)
 		if (xTaskNotifyWait(0, 0, &status, pdMS_TO_TICKS((wait_us + 999) / 1000)) == pdTRUE &&
 			send_in_progress) {
 			send_in_progress = false;
-			if (!callback_timed_out)
-				record_send(ctx, sent_type, status == ESP_NOW_SEND_SUCCESS, sent_us);
+			bool success = status == ESP_NOW_SEND_SUCCESS;
+			// Contabilizar o resultado real mesmo se o callback chegar atrasado.
+			record_send(ctx, sent_type, success, sent_us);
+			if (sent_type == PACKET_CONTROL) {
+				if (success) {
+					control_failures = 0;
+				} else {
+					if (control_failures < TX_CONTROL_FAILURES_BEFORE_BACKOFF)
+						control_failures++;
+					if (control_failures >= TX_CONTROL_FAILURES_BEFORE_BACKOFF)
+						next_control_us = esp_timer_get_time() + TX_CONTROL_RETRY_MS * 1000;
+				}
+			}
 		}
 	}
 }
