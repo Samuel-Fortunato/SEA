@@ -123,6 +123,7 @@ static const i2c_master_bus_config_t bus_config = {
 	.scl_io_num = TX_I2C_SCL,
 	.clk_source = I2C_CLK_SRC_DEFAULT,
 	.glitch_ignore_cnt = 7,
+	.flags.enable_internal_pullup = true,
 };
 
 esp_err_t tx_lcd_retry_init(void)
