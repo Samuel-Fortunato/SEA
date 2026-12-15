@@ -297,6 +297,30 @@ esp_err_t lcd_deinit(void)
     return ESP_OK;
 }
 
+esp_err_t lcd_probe(void)
+{
+    if (!ready)
+        return ESP_ERR_INVALID_STATE;
+    esp_err_t err = i2c_master_probe(bus, cfg.address, 50);
+    if (err != ESP_OK)
+        ready = false;
+    return err;
+}
+
+esp_err_t lcd_recover(void)
+{
+    if (!bus || !dev)
+        return ESP_ERR_INVALID_STATE;
+
+    ready = false;
+    esp_err_t err = i2c_master_probe(bus, cfg.address, 50);
+    if (err != ESP_OK)
+        return err;
+    err = init_controller();
+    ready = err == ESP_OK;
+    return err;
+}
+
 esp_err_t lcd_clear(void)
 {
     ESP_RETURN_ON_FALSE(ready, ESP_ERR_INVALID_STATE, "LCD", "LCD not ready; initialize or reinitialize first");

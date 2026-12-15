@@ -67,6 +67,15 @@ esp_err_t lcd_init(i2c_master_bus_handle_t *shared_bus,
  */
 esp_err_t lcd_deinit(void);
 
+/** @brief Verifica a presença do PCF8574; invalida o LCD se não responder. */
+esp_err_t lcd_probe(void);
+
+/**
+ * @brief Reinicializa o LCD após falha de comunicação, mantendo o dispositivo I2C.
+ * @note Requer uma inicialização anterior bem sucedida. Não altera o bus partilhado.
+ */
+esp_err_t lcd_recover(void);
+
 /**
  * @brief Limpa a DDRAM e retorna o cursor e display à posição inicial
  *

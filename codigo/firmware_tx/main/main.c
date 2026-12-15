@@ -164,6 +164,7 @@ void app_main(void)
 	init_resources();
 	if (!init_peripherals())
 		return;
+	ctx.diagnostics.lcd_online = true;
 	bool peer_ready = init_peer();
 
 	ESP_ERROR_CHECK(xTaskCreate(task_joystick, "joysticks", TX_JOYSTICK_STACK_BYTES,

@@ -11,6 +11,8 @@
 #define JOYSTICK_PERIOD_MS 10
 #define IMU_PERIOD_MS 10
 #define UI_REFRESH_MS 100
+#define LCD_PROBE_PERIOD_MS 1000
+#define LCD_RETRY_PERIOD_MS 1000
 #define DIAGNOSTICS_PERIOD_MS 1000
 #define TX_INPUT_MAX_AGE_MS 100 // initial value, tune in integration
 #define TX_SEND_CALLBACK_TIMEOUT_MS 300

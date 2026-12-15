@@ -3,6 +3,7 @@
 #include "tx_runtime.h"
 #include "lcd.h"
 #include "esp_timer.h"
+#include "esp_log.h"
 
 typedef enum {
     HOME, MAIN_MENU, MODE_MENU, TX_MENU, DEADZONE_MENU, INVERT_MENU, IMU_MENU,
@@ -702,7 +703,7 @@ static void render_menu(interface_t *ui, char lines[4][21])
     soft_keys(lines[3], "Back", "v", "OK", "^", "Home");
 }
 
-static void render(tx_context_t *ctx, interface_t *ui)
+static esp_err_t render(tx_context_t *ctx, interface_t *ui)
 {
     char lines[4][21] = {0};
     switch (ui->modal) {
@@ -754,10 +755,14 @@ static void render(tx_context_t *ctx, interface_t *ui)
 
     // LCD 20x4: atualizar apenas as linhas alteradas, sem limpar o ecrã.
     for (unsigned row = 0; row < 4; row++) {
-        if (strcmp(lines[row], ui->displayed[row]) != 0 &&
-            lcd_line(row, lines[row]) == ESP_OK)
-            strcpy(ui->displayed[row], lines[row]);
+        if (strcmp(lines[row], ui->displayed[row]) == 0)
+            continue;
+        esp_err_t err = lcd_line(row, lines[row]);
+        if (err != ESP_OK)
+            return err;
+        strcpy(ui->displayed[row], lines[row]);
     }
+    return ESP_OK;
 }
 
 void task_interface(void *arg)
@@ -767,11 +772,58 @@ void task_interface(void *arg)
     for (unsigned row = 0; row < 4; row++)
         ui.displayed[row][0] = '\1';
 
+    bool online = true;
+    int64_t next_check_us = esp_timer_get_time() + LCD_PROBE_PERIOD_MS * 1000;
     while (1) {
         process_result(ctx, &ui);
-        if (ui.modal == STICK_RANGE)
-            capture_ranges(ctx, &ui);
-        render(ctx, &ui);
+        int64_t now = esp_timer_get_time();
+
+        if (!online) {
+            // Não executar comandos de botões sem feedback visual.
+            xQueueReset(ctx->button_queue);
+            if (now >= next_check_us) {
+                if (lcd_recover() == ESP_OK) {
+                    online = true;
+                    for (unsigned row = 0; row < 4; row++)
+                        ui.displayed[row][0] = '\1';
+                    xQueueReset(ctx->button_queue);
+                    taskENTER_CRITICAL(&ctx->diagnostics_lock);
+                    ctx->diagnostics.lcd_online = true;
+                    ctx->diagnostics.lcd_recoveries++;
+                    taskEXIT_CRITICAL(&ctx->diagnostics_lock);
+                    ESP_LOGI("LCD", "Reconnected; restoring interface");
+                }
+                next_check_us = esp_timer_get_time() +
+                                (online ? LCD_PROBE_PERIOD_MS : LCD_RETRY_PERIOD_MS) * 1000;
+            }
+            if (!online) {
+                vTaskDelay(pdMS_TO_TICKS(UI_REFRESH_MS));
+                continue;
+            }
+        }
+
+        // Detetar a desconexão mesmo quando nenhuma linha do menu muda.
+        esp_err_t err = ESP_OK;
+        if (now >= next_check_us) {
+            err = lcd_probe();
+            next_check_us = now + LCD_PROBE_PERIOD_MS * 1000;
+        }
+        if (err == ESP_OK) {
+            if (ui.modal == STICK_RANGE)
+                capture_ranges(ctx, &ui);
+            err = render(ctx, &ui);
+        }
+        if (err != ESP_OK) {
+            online = false;
+            next_check_us = esp_timer_get_time() + LCD_RETRY_PERIOD_MS * 1000;
+            taskENTER_CRITICAL(&ctx->diagnostics_lock);
+            ctx->diagnostics.lcd_online = false;
+            ctx->diagnostics.lcd_disconnects++;
+            taskEXIT_CRITICAL(&ctx->diagnostics_lock);
+            ESP_LOGW("LCD", "Disconnected (%s); retrying every second", esp_err_to_name(err));
+            continue;
+        }
+
         button_id_t button;
         if (xQueueReceive(ctx->button_queue, &button, pdMS_TO_TICKS(UI_REFRESH_MS)) == pdTRUE)
             handle_button(ctx, &ui, button);
