@@ -9,8 +9,9 @@
 #include "joystick.h"
 
 // Config dos canais ADC1; o numero de eixos vem do tamanho desta array
+// Ordem: J1 X, J1 Y, J2 X, J2 Y (como em firmware_tx/main/tx_pinout.h)
 static const adc_channel_t adc_channels[] = {
-	ADC_CHANNEL_0, ADC_CHANNEL_1, ADC_CHANNEL_2, ADC_CHANNEL_3
+	ADC_CHANNEL_1, ADC_CHANNEL_0, ADC_CHANNEL_3, ADC_CHANNEL_2
 };
 #define AXIS_COUNT (sizeof(adc_channels) / sizeof(adc_channels[0]))
 

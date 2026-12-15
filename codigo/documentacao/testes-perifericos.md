@@ -3,8 +3,8 @@
 
 | Projeto | Ligações | Resultado esperado |
 |---|---|---|
-| test_joystick | J1 GPIO0/1; J2 GPIO2/3; 3,3 V/GND | Gráficos dos eixos filtrados e calibrados; calibração interativa pelo teclado |
-| test_push_button | GPIO19 gear, 20 flaps, 21 cima, 22 baixo, 23 OK, cada botão para GND | Eventos de pressão; simulação de landing gear, flaps e menu |
+| test_joystick | J1 X/Y GPIO1/0; J2 X/Y GPIO3/2; 3,3 V/GND | Gráficos dos eixos filtrados e calibrados; calibração interativa pelo teclado |
+| test_push_button | GPIO19 Flaps, 20 Down, 21 OK, 22 Up, 23 Gear, cada botão para GND | Eventos de pressão; simulação de landing gear, flaps e menu |
 | test_mpu6050 | SDA6/SCL7, 3,3 V/GND, pull-ups 4,7 kΩ | WHO_AM_I 0x68; barras de aceleração e velocidade angular, temperatura, roll e pitch estimados |
 | test_lcd | SDA6/SCL7, 3,3 V/GND | Dez testes guiados no LCD; carregar em `n` para avançar |
 | test_servo | GPIO20–23; SG90 com fonte 5 V externa e GND comum | PWM contínuo a 50 Hz; seleção do canal e ajuste manual do pulso |

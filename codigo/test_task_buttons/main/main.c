@@ -9,7 +9,7 @@
  *   - FASE 2: esvazia a fila (deve mostrar exatamente 16 eventos, pela ordem em
  *     que foram premidos) e depois imprime cada pressão assim que chega.
  *
- * Ligações (pinout.md): GPIO19 Flaps, 20 Gear, 21 Down, 22 Up, 23 OK; cada botão para GND.
+ * Ligações (pinout.md): GPIO19 Flaps, 20 Down, 21 OK, 22 Up, 23 Gear; cada botão para GND.
  */
 
 #include <stdio.h>              // printf
