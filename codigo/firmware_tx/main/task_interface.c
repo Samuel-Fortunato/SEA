@@ -13,7 +13,7 @@ typedef enum {
 
 typedef enum {
     NAVIGATION, EDIT_VALUE, STICK_CENTER, STICK_RANGE, IMU_ZERO,
-    CONFIRM_EXIT, WAIT_GET, WAIT_SET, WAIT_RECONCILE, MESSAGE
+    CONFIRM_EXIT, WAIT_GET, WAIT_SET, WAIT_RECONCILE, MESSAGE, SAVED
 } modal_t;
 
 typedef enum { SCOPE_NONE, SCOPE_TX, SCOPE_RX } scope_t;
@@ -42,6 +42,8 @@ typedef struct {
     modal_t modal;
     scope_t scope;
     bool dirty, exit_home;
+    unsigned exit_selected;
+    int64_t saved_until_us;
     tx_settings_t tx;
     rx_settings_t rx;
     tx_settings_t calibration;
@@ -90,6 +92,14 @@ static void message(interface_t *ui, const char *text)
     ui->message = text;
 }
 
+// Mostrar sucesso brevemente, sem bloquear a task ou exigir outro OK.
+static void saved(interface_t *ui, const char *text)
+{
+    ui->modal = SAVED;
+    ui->message = text;
+    ui->saved_until_us = esp_timer_get_time() + UI_SAVED_MS * 1000;
+}
+
 static void leave_scope(interface_t *ui)
 {
     ui->depth = ui->exit_home ? 0 : 1;
@@ -101,10 +111,12 @@ static void leave_scope(interface_t *ui)
 static void request_exit(interface_t *ui, bool home)
 {
     ui->exit_home = home;
-    if (ui->dirty)
+    if (ui->dirty) {
+        ui->exit_selected = 2; // Keep editing: não guardar nem descartar por acidente.
         ui->modal = CONFIRM_EXIT;
-    else
+    } else {
         leave_scope(ui);
+    }
 }
 
 /** Envia o pedido sem bloquear a interface. O resultado chega noutra queue. */
@@ -134,7 +146,7 @@ static void save_scope(tx_context_t *ctx, interface_t *ui)
         ctx->state.config = ui->tx;
         xSemaphoreGive(ctx->state_mutex);
         leave_scope(ui);
-        message(ui, "TX saved");
+        saved(ui, "TX saved");
     } else {
         if (request_remote(ctx, ui, REMOTE_CONFIG_SET))
             ui->modal = WAIT_SET;
@@ -145,6 +157,8 @@ static void save_scope(tx_context_t *ctx, interface_t *ui)
 
 static void process_result(tx_context_t *ctx, interface_t *ui)
 {
+    if (ui->modal == SAVED && esp_timer_get_time() >= ui->saved_until_us)
+        ui->modal = NAVIGATION;
     if (ui->modal != WAIT_GET && ui->modal != WAIT_SET && ui->modal != WAIT_RECONCILE)
         return;
 
@@ -155,7 +169,7 @@ static void process_result(tx_context_t *ctx, interface_t *ui)
     if (ui->modal == WAIT_SET) {
         if (result.status == REMOTE_OK && result.type == REMOTE_CONFIG_SET) {
             leave_scope(ui);
-            message(ui, "RX saved");
+            saved(ui, "RX saved");
         } else if (result.status == REMOTE_ERR_INVALID) {
             message(ui, "RX rejected config");
         } else if (result.status == REMOTE_ERR_STORAGE) {
@@ -434,18 +448,43 @@ static void handle_button(tx_context_t *ctx, interface_t *ui, button_id_t button
     switch (ui->modal) {
     case WAIT_GET: case WAIT_SET: case WAIT_RECONCILE:
         return; // Só um pedido remoto em curso.
+    case SAVED:
+        // A confirmação já saiu da edição; não acionar Flaps/Gear por engano.
+        if (button == BTN_GEAR) {
+            ui->depth = 0;
+            ui->modal = NAVIGATION;
+        } else if (button == BTN_OK || button == BTN_FLAPS)
+            ui->modal = NAVIGATION;
+        return;
     case MESSAGE:
         if (button == BTN_OK || button == BTN_FLAPS)
             ui->modal = NAVIGATION;
+        else if (button == BTN_GEAR) {
+            if (ui->scope != SCOPE_NONE)
+                request_exit(ui, true);
+            else {
+                ui->depth = 0;
+                ui->modal = NAVIGATION;
+            }
+        }
         return;
     case CONFIRM_EXIT:
-        if (button == BTN_GEAR) save_scope(ctx, ui);
-        else if (button == BTN_FLAPS) leave_scope(ui);
-        else if (button == BTN_OK) ui->modal = NAVIGATION;
+        switch (button) {
+        case BTN_UP: ui->exit_selected = (ui->exit_selected + 2) % 3; break;
+        case BTN_DOWN: ui->exit_selected = (ui->exit_selected + 1) % 3; break;
+        case BTN_FLAPS: ui->modal = NAVIGATION; break;
+        case BTN_OK:
+            if (ui->exit_selected == 0) save_scope(ctx, ui);
+            else if (ui->exit_selected == 1) leave_scope(ui);
+            else ui->modal = NAVIGATION;
+            break;
+        default: break;
+        }
         return;
     case EDIT_VALUE:
         if (button == BTN_FLAPS) ui->modal = NAVIGATION;
-        else if (button == BTN_GEAR) ui->edit.step = (ui->edit.step + 1) % 3;
+        else if (button == BTN_GEAR && ui->edit.steps[0] != ui->edit.steps[1])
+            ui->edit.step = (ui->edit.step + 1) % 3;
         else if (button == BTN_OK) accept_edit(ui);
         else if (button == BTN_UP || button == BTN_DOWN) {
             editor_t *e = &ui->edit;
@@ -545,16 +584,17 @@ static void render_home(tx_context_t *ctx, char lines[4][21])
     imu_sample_t imu = {0};
     bool adc_ok = recent_sticks(ctx, &adc);
     bool use_imu = state.config.mode == MODE_IMU;
-    bool rp_ok = adc_ok;
-    if (use_imu) rp_ok = recent_imu(ctx, &imu) && adc_ok;
+    bool imu_ok = recent_imu(ctx, &imu);
+    bool rp_ok = use_imu ? imu_ok : adc_ok;
+    linked = linked && adc_ok && (!use_imu || imu_ok);
     char r[5], p[5], y[5], a[5];
     percent(r, use_imu ? imu.roll : adc.normalized[0], rp_ok);
     percent(p, use_imu ? imu.pitch : adc.normalized[1], rp_ok);
     percent(y, adc.normalized[2], adc_ok);
     percent(a, adc.normalized[3], adc_ok);
-    snprintf(lines[0], 21, "%-8s Link:%s", use_imu ? "IMU" : "Joystick", linked ? "OK" : "--");
-    snprintf(lines[1], 21, "R:%4s%% P:%4s%%", r, p);
-    snprintf(lines[2], 21, "Y:%4s%% A:%4s%%", y, a);
+    snprintf(lines[0], 21, "%-8s     Link:%s", use_imu ? "IMU" : "Joystick", linked ? "OK" : "--");
+    snprintf(lines[1], 21, "R:%4s%% P:%4s%% %s", r, p, imu_ok ? "" : "IMU!");
+    snprintf(lines[2], 21, "Y:%4s%% A:%4s%% %s", y, a, adc_ok ? "" : "ADC!");
     snprintf(lines[3], 21, "F:%-3s   Menu   G:%3s", state.flaps ? "ON" : "OFF", state.gear ? "ON" : "OFF");
 }
 
@@ -700,6 +740,14 @@ static void render_menu(interface_t *ui, char lines[4][21])
             break;
         }
     }
+    // Reservar a última coluna do primeiro conteúdo para alterações pendentes.
+    if (ui->dirty) {
+        size_t len = strlen(lines[0]);
+        if (len < 19)
+            memset(lines[0] + len, ' ', 19 - len);
+        lines[0][19] = '*';
+        lines[0][20] = '\0';
+    }
     soft_keys(lines[3], "Back", "v", "OK", "^", "Home");
 }
 
@@ -735,12 +783,13 @@ static esp_err_t render(tx_context_t *ctx, interface_t *ui)
             strcpy(lines[2], "No fresh sample");
         soft_keys(lines[3], "Canc", "", "OK", "", "");
         break;
-    case CONFIRM_EXIT:
-        strcpy(lines[0], ui->scope == SCOPE_TX ? "Save TX settings?" : "Save RX settings?");
-        strcpy(lines[1], "OK: Keep editing");
-        // Discard ocupa também a zona do botão Down, que está inativo neste ecrã.
-        strcpy(lines[3], "Discard  OK     Save");
+    case CONFIRM_EXIT: {
+        const char *const options[] = {"Save & exit", "Discard & exit", "Keep editing"};
+        for (unsigned i = 0; i < 3; i++)
+            snprintf(lines[i], 21, "%c %s", i == ui->exit_selected ? '>' : ' ', options[i]);
+        soft_keys(lines[3], "Back", "v", "OK", "^", "");
         break;
+    }
     case WAIT_GET: strcpy(lines[1], "Reading RX..."); break;
     case WAIT_SET: strcpy(lines[1], "Saving RX..."); break;
     case WAIT_RECONCILE:
@@ -749,7 +798,12 @@ static esp_err_t render(tx_context_t *ctx, interface_t *ui)
         break;
     case MESSAGE:
         snprintf(lines[0], 21, "%s", ui->message);
-        soft_keys(lines[3], "Back", "", "OK", "", "");
+        soft_keys(lines[3], "Back", "", "OK", "", "Home");
+        break;
+    case SAVED:
+        snprintf(lines[0], 21, "%s", ui->message);
+        strcpy(lines[1], ui->depth == 0 ? "Returning home..." : "Returning to menu...");
+        soft_keys(lines[3], "Back", "", "OK", "", "Home");
         break;
     }
 
