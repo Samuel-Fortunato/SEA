@@ -22,7 +22,7 @@
  *     descartado e conta-se em ctx->diagnostics.button_drops (diagnóstico de queue cheia).
  *
  * Ligação física (pinout.md): botão entre o GPIO e o GND, pull-up interno.
- *   GPIO19 Flaps, GPIO20 Gear, GPIO21 Down, GPIO22 Up, GPIO23 OK (definidos em tx_pinout.h).
+ *   GPIO19 Flaps, GPIO20 Down, GPIO21 OK, GPIO22 Up, GPIO23 Gear (definidos em tx_pinout.h).
  */
 
 #include <stdbool.h>        // tipo bool
@@ -48,10 +48,10 @@ static const char *TAG = "TASK_BUTTONS";
  */
 static const gpio_num_t button_pins[BTN_COUNT] = {
     [BTN_FLAPS] = TX_BTN_FLAPS,     // GPIO19
-    [BTN_GEAR]  = TX_BTN_GEAR,      // GPIO20
+    [BTN_GEAR]  = TX_BTN_GEAR,      // GPIO23
     [BTN_UP]    = TX_BTN_UP,        // GPIO22
-    [BTN_DOWN]  = TX_BTN_DOWN,      // GPIO21
-    [BTN_OK]    = TX_BTN_OK,        // GPIO23
+    [BTN_DOWN]  = TX_BTN_DOWN,      // GPIO20
+    [BTN_OK]    = TX_BTN_OK,        // GPIO21
 };
 
 /*
