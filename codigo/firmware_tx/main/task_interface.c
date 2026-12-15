@@ -772,6 +772,9 @@ void task_interface(void *arg)
     for (unsigned row = 0; row < 4; row++)
         ui.displayed[row][0] = '\1';
 
+    // Dar tempo para ler a mensagem de arranque sem atrasar as outras tasks.
+    vTaskDelay(pdMS_TO_TICKS(LCD_STARTUP_MS));
+
     bool online = true;
     int64_t next_check_us = esp_timer_get_time() + LCD_PROBE_PERIOD_MS * 1000;
     while (1) {
