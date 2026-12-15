@@ -245,8 +245,12 @@ esp_err_t lcd_init(i2c_master_bus_handle_t *shared_bus,
     // Em caso de erro, libertar apenas os recursos do LCD; o bus é da aplicação.
     esp_err_t err = find_address(&cfg.address);
     if (err != ESP_OK) {
-        ESP_LOGE("LCD", "LCD backpack probe failed (configured address=0x%02x): %s",
-                 (unsigned)cfg.address, esp_err_to_name(err));
+        if (cfg.address == LCD_ADDRESS_AUTO)
+            ESP_LOGE("LCD", "No response during I2C auto-detection (0x20-0x27, 0x38-0x3F): %s",
+                     esp_err_to_name(err));
+        else
+            ESP_LOGE("LCD", "I2C probe failed at 0x%02x: %s",
+                     (unsigned)cfg.address, esp_err_to_name(err));
         goto fail;
     }
 

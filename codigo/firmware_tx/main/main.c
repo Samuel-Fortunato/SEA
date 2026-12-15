@@ -105,13 +105,25 @@ static void init_resources(void)
 						 ? ESP_OK : ESP_ERR_NO_MEM);
 }
 
+/** Regista uma falha de arranque sem gerar um panic. */
+static bool init_ok(esp_err_t err, const char *description)
+{
+	if (err == ESP_OK)
+		return true;
+	ESP_LOGE("FIRMWARE_TX", "%s: %s", description, esp_err_to_name(err));
+	ESP_LOGE("FIRMWARE_TX", "TX not started. Fix the problem and reset.");
+	return false;
+}
+
 /**
  * @brief Inicializa os joysticks, o MPU6050 e o LCD.
  */
-static void init_peripherals(void)
+static bool init_peripherals(void)
 {
 	const adc_channel_t channels[] = { TX_J1_X, TX_J1_Y, TX_J2_X, TX_J2_Y };
-	ESP_ERROR_CHECK(joystick_init(channels, JOYSTICK_AXIS_COUNT, JOYSTICK_SAMPLES));
+	if (!init_ok(joystick_init(channels, JOYSTICK_AXIS_COUNT, JOYSTICK_SAMPLES),
+	             "Joystick ADC initialization failed"))
+		return false;
 
 	// MPU6050 e LCD usam o mesmo bus I2C, com pull-ups externos.
 	const i2c_master_bus_config_t bus_config = {
@@ -121,11 +133,22 @@ static void init_peripherals(void)
 		.clk_source = I2C_CLK_SRC_DEFAULT,
 		.glitch_ignore_cnt = 7,
 	};
-	ESP_ERROR_CHECK(mpu6050_init(&i2c_bus, &bus_config));
+	esp_err_t err = mpu6050_init(&i2c_bus, &bus_config);
+	if (err != ESP_OK) {
+		ESP_LOGE("FIRMWARE_TX", "Check MPU6050 power, GND, SDA GPIO%d and SCL GPIO%d",
+		         TX_I2C_SDA, TX_I2C_SCL);
+		return init_ok(err, "MPU6050 initialization failed");
+	}
+
 	lcd_config_t lcd_config = lcd_default_config();
-	ESP_ERROR_CHECK(lcd_init(&i2c_bus, NULL, &lcd_config));
-	ESP_ERROR_CHECK(lcd_line(0, "SEA - TX"));
-	ESP_ERROR_CHECK(lcd_line(1, "Initializing tasks"));
+	err = lcd_init(&i2c_bus, NULL, &lcd_config);
+	if (err != ESP_OK) {
+		ESP_LOGE("FIRMWARE_TX", "Check LCD power, GND, SDA GPIO%d and SCL GPIO%d",
+		         TX_I2C_SDA, TX_I2C_SCL);
+		return init_ok(err, "LCD initialization failed");
+	}
+	return init_ok(lcd_line(0, "SEA - TX"), "LCD startup write failed") &&
+	       init_ok(lcd_line(1, "Initializing tasks"), "LCD startup write failed");
 }
 
 /**
@@ -134,10 +157,13 @@ static void init_peripherals(void)
 void app_main(void)
 {
 	// radio_init também inicializa NVS; não apagar a flash em caso de erro.
-	ESP_ERROR_CHECK(radio_init(1, WIFI_PS_NONE, RADIO_TX_POWER_DEFAULT));
-	ESP_ERROR_CHECK(tx_settings_load(&ctx.state.config));
+	if (!init_ok(radio_init(1, WIFI_PS_NONE, RADIO_TX_POWER_DEFAULT),
+	             "Radio/NVS initialization failed") ||
+	    !init_ok(tx_settings_load(&ctx.state.config), "Could not load TX settings"))
+		return;
 	init_resources();
-	init_peripherals();
+	if (!init_peripherals())
+		return;
 	bool peer_ready = init_peer();
 
 	ESP_ERROR_CHECK(xTaskCreate(task_joystick, "joysticks", TX_JOYSTICK_STACK_BYTES,
