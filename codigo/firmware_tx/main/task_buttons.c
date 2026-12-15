@@ -159,6 +159,9 @@ void task_buttons(void *arg)
         vTaskDelete(NULL);
         return;
     }
+    taskENTER_CRITICAL(&ctx->diagnostics_lock);
+    ctx->diagnostics.buttons_online = true;
+    taskEXIT_CRITICAL(&ctx->diagnostics_lock);
     ESP_LOGI(TAG, "Botoes prontos (FLAPS=%d GEAR=%d UP=%d DOWN=%d OK=%d)",
              (int)TX_BTN_FLAPS, (int)TX_BTN_GEAR, (int)TX_BTN_UP,
              (int)TX_BTN_DOWN, (int)TX_BTN_OK);

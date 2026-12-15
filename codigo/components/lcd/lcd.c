@@ -254,7 +254,7 @@ esp_err_t lcd_init(i2c_master_bus_handle_t *shared_bus,
         goto fail;
     }
 
-    printf("LCD backpack address: 0x%02x\n", (unsigned)cfg.address);
+    ESP_LOGI("LCD", "Backpack address: 0x%02x", (unsigned)cfg.address);
     // PCF8574 usa Standard-mode (100 kHz)
     i2c_device_config_t d = {
         .dev_addr_length = I2C_ADDR_BIT_LEN_7,

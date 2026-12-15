@@ -59,7 +59,8 @@ typedef struct {
 typedef struct {
     uint32_t adc_errors, imu_errors, button_drops;
     uint32_t control_sent, send_errors, callback_timeouts, reply_drops, config_timeouts;
-    bool lcd_online;
+    bool lcd_online, adc_initialized, imu_initialized, buttons_online;
+    bool radio_online, settings_loaded;
     uint32_t lcd_disconnects, lcd_recoveries;
     int8_t last_rssi;
     int64_t last_control_us;
@@ -107,3 +108,8 @@ void task_transmission(void *arg);
  * @note Não consome as queues e imprime fora das secções críticas.
  */
 void task_diagnostics(void *arg);
+
+// Capturar os logs antes de inicializar os periféricos.
+void tx_diagnostics_init(void);
+// Tentar a primeira inicialização do LCD quando falhou no arranque.
+esp_err_t tx_lcd_retry_init(void);

@@ -152,13 +152,17 @@ static void format_age(char out[32], bool available, int64_t age_us)
 }
 
 
+void tx_diagnostics_init(void)
+{
+	esp_log_set_vprintf(capture_log);
+}
+
 void task_diagnostics(void *arg)
 {
 	tx_context_t *ctx = arg;
 	TickType_t last_wake = xTaskGetTickCount();
 
 	// Limpar uma única vez; os heartbeats seguintes atualizam o mesmo espaço.
-	esp_log_set_vprintf(capture_log);
 	printf("\033[?25l\033[2J");
 	while (1) {
 		joystick_sample_t adc;
@@ -187,20 +191,21 @@ void task_diagnostics(void *arg)
 		section("HARDWARE");
 		format_age(age, adc_ready, adc_ready ? now - adc.timestamp_us : 0);
 		printf("%-8s %-10s | %-9s %10s | %-10s %10lu\033[K\n",
-		       "ADC", adc_fresh ? "OK" : adc_ready ? "STALE" : "NO SAMPLE",
+		       "ADC", !diag.adc_initialized ? "OFFLINE" : adc_fresh ? "OK" : adc_ready ? "STALE" : "NO SAMPLE",
 		       "Age", age, "Errors", (unsigned long)diag.adc_errors);
 		format_age(age, imu_ready, imu_ready ? now - imu.timestamp_us : 0);
 		printf("%-8s %-10s | %-9s %10s | %-10s %10lu\033[K\n",
-		       "IMU", imu_fresh ? "OK" : imu_ready ? "STALE" : "NO SAMPLE",
+		       "IMU", !diag.imu_initialized ? "OFFLINE" : imu_fresh ? "OK" : imu_ready ? "STALE" : "NO SAMPLE",
 		       "Age", age, "Errors", (unsigned long)diag.imu_errors);
-		printf("%-19s | %-9s %10u | %-10s %10lu\033[K\n",
-		       "Buttons", "Pending", (unsigned)uxQueueMessagesWaiting(ctx->button_queue),
+		printf("%-8s %-10s | %-9s %10u | %-10s %10lu\033[K\n",
+		       "Buttons", diag.buttons_online ? "OK" : "OFFLINE", "Pending", (unsigned)uxQueueMessagesWaiting(ctx->button_queue),
 		       "Drops", (unsigned long)diag.button_drops);
 		printf("%-8s %-10s | %-9s %10lu | %-10s %10lu\033[K\n",
 		       "LCD", diag.lcd_online ? "OK" : "OFFLINE",
 		       "Drops", (unsigned long)diag.lcd_disconnects,
 		       "Recovered", (unsigned long)diag.lcd_recoveries);
 
+		printf("%-8s %-10s\033[K\n", "Settings", diag.settings_loaded ? "OK" : "NOT OK");
 		section("ESP-NOW");
 		format_age(age, diag.control_sent != 0, diag.control_sent ? now - diag.last_control_us : 0);
 		if (diag.last_rssi)
@@ -208,7 +213,7 @@ void task_diagnostics(void *arg)
 		else
 			snprintf(rssi, sizeof(rssi), "--");
 		printf("%-8s %-10s | %-9s %10s | %-10s %10s\033[K\n",
-		       "Link", linked ? "OK" : "NO ACK", "Last sent", age, "RX RSSI", rssi);
+		       "Link", !diag.radio_online ? "OFFLINE" : linked ? "OK" : "NO ACK", "Last sent", age, "RX RSSI", rssi);
 		printf("%-19s | %-9s %10lu | %-10s %10lu\033[K\n",
 		       "CONTROL", "Sent", (unsigned long)diag.control_sent,
 		       "Errors", (unsigned long)diag.send_errors);

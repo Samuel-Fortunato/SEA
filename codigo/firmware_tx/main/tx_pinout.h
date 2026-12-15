@@ -7,6 +7,7 @@
 #define TX_I2C_SDA GPIO_NUM_6
 #define TX_I2C_SCL GPIO_NUM_7
 #define TX_I2C_HZ 100000
+#define TX_LCD_ADDRESS 0x27
 // Ordem física (esquerda -> direita): Flaps, Down, OK, Up, Gear.
 #define TX_BTN_FLAPS GPIO_NUM_19
 #define TX_BTN_DOWN GPIO_NUM_20

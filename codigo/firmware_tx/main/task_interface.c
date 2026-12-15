@@ -773,9 +773,10 @@ void task_interface(void *arg)
         ui.displayed[row][0] = '\1';
 
     // Dar tempo para ler a mensagem de arranque sem atrasar as outras tasks.
-    vTaskDelay(pdMS_TO_TICKS(LCD_STARTUP_MS));
-
-    bool online = true;
+    bool online = ctx->diagnostics.lcd_online;
+    bool initialized = online;
+    if (online)
+        vTaskDelay(pdMS_TO_TICKS(LCD_STARTUP_MS));
     int64_t next_check_us = esp_timer_get_time() + LCD_PROBE_PERIOD_MS * 1000;
     while (1) {
         process_result(ctx, &ui);
@@ -785,7 +786,8 @@ void task_interface(void *arg)
             // Não executar comandos de botões sem feedback visual.
             xQueueReset(ctx->button_queue);
             if (now >= next_check_us) {
-                if (lcd_recover() == ESP_OK) {
+                if ((initialized ? lcd_recover() : tx_lcd_retry_init()) == ESP_OK) {
+                    initialized = true;
                     online = true;
                     for (unsigned row = 0; row < 4; row++)
                         ui.displayed[row][0] = '\1';
@@ -823,7 +825,7 @@ void task_interface(void *arg)
             ctx->diagnostics.lcd_online = false;
             ctx->diagnostics.lcd_disconnects++;
             taskEXIT_CRITICAL(&ctx->diagnostics_lock);
-            ESP_LOGW("LCD", "Disconnected (%s); retrying every second", esp_err_to_name(err));
+            ESP_LOGW("LCD", "Disconnected (%s); retrying in %d ms", esp_err_to_name(err), LCD_RETRY_PERIOD_MS);
             continue;
         }
 
