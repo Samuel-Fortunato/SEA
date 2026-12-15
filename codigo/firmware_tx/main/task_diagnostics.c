@@ -1,12 +1,165 @@
 #include <stdio.h>
+#include <stdarg.h>
+#include <string.h>
+#include "esp_log.h"
 #include "tx_runtime.h"
 #include "esp_timer.h"
+
+// Adaptado do visualizador de test_joystick: três planos XY por heartbeat.
+#define PLOT_WIDTH 21
+#define PLOT_HEIGHT 7
+
+// A task de diagnóstico é a única que escreve no dashboard.
+// Os logs ESP-IDF são guardados num pequeno histórico, sem I/O no callback.
+#define DIAG_LOG_COUNT 8
+#define DIAG_LOG_ROWS 8
+#define DIAG_LOG_WIDTH (3 * PLOT_WIDTH + 4)
+#define DIAG_LOG_LENGTH 160
+
+static portMUX_TYPE log_lock = portMUX_INITIALIZER_UNLOCKED;
+static char log_history[DIAG_LOG_COUNT][DIAG_LOG_LENGTH + 1];
+static unsigned log_next, log_used;
+
+static int capture_log(const char *format, va_list args)
+{
+	char line[DIAG_LOG_LENGTH + 1] = {0};
+	int n = vsnprintf(line, sizeof(line), format, args);
+	if (n <= 0)
+		return n;
+
+	// Uma mensagem por entrada; não enviar sequências de controlo ao terminal.
+	for (char *p = line; *p; p++) {
+		if (*p == '\n' || *p == '\r') {
+			*p = '\0';
+			break;
+		}
+		if ((unsigned char)*p < 32)
+			*p = ' ';
+	}
+	if (line[0]) {
+		taskENTER_CRITICAL(&log_lock);
+		memcpy(log_history[log_next], line, sizeof(line));
+		log_next = (log_next + 1) % DIAG_LOG_COUNT;
+		if (log_used < DIAG_LOG_COUNT)
+			log_used++;
+		taskEXIT_CRITICAL(&log_lock);
+	}
+	return n;
+}
+
+static void section(const char *title)
+{
+	printf("-- %-16s ", title);
+	for (int i = 20; i < DIAG_LOG_WIDTH; i++)
+		putchar('-');
+	printf("\033[K\n");
+}
+
+static void draw_logs(void)
+{
+	static char lines[DIAG_LOG_COUNT][DIAG_LOG_LENGTH + 1];
+	unsigned used, next;
+	taskENTER_CRITICAL(&log_lock);
+	memcpy(lines, log_history, sizeof(lines));
+	used = log_used;
+	next = log_next;
+	taskEXIT_CRITICAL(&log_lock);
+
+	section("RECENT LOGS");
+
+	// Reservar até oito linhas físicas, sem linhas vazias entre mensagens.
+	// Se houver mensagens longas, dar prioridade às mais recentes.
+	unsigned first = used, rows = 0;
+	while (first > 0) {
+		const char *line = lines[(next + DIAG_LOG_COUNT - used + first - 1) % DIAG_LOG_COUNT];
+		unsigned needed = (strlen(line) + DIAG_LOG_WIDTH - 1) / DIAG_LOG_WIDTH;
+		if (rows + needed > DIAG_LOG_ROWS)
+			break;
+		rows += needed;
+		first--;
+	}
+	for (unsigned i = first; i < used; i++) {
+		const char *line = lines[(next + DIAG_LOG_COUNT - used + i) % DIAG_LOG_COUNT];
+		while (*line) {
+			printf("%.*s\033[K\n", DIAG_LOG_WIDTH, line);
+			size_t length = strlen(line);
+			line += length > DIAG_LOG_WIDTH ? DIAG_LOG_WIDTH : length;
+		}
+	}
+	if (!used)
+		printf("(No messages)\033[K\n");
+}
+
+static void draw_controls(const joystick_sample_t *adc, bool adc_ready,
+                          const imu_sample_t *imu, bool imu_ready, int64_t now)
+{
+	bool adc_fresh = adc_ready && now - adc->timestamp_us <= TX_INPUT_MAX_AGE_MS * 1000;
+	bool imu_fresh = imu_ready && now - imu->timestamp_us <= TX_INPUT_MAX_AGE_MS * 1000;
+	int x[3] = {0}, y[3] = {0};
+	bool fresh[] = {adc_fresh, adc_fresh, imu_fresh};
+	if (adc_fresh) {
+		x[0] = adc->normalized[0]; y[0] = adc->normalized[1];
+		x[1] = adc->normalized[2]; y[1] = adc->normalized[3];
+	}
+	if (imu_fresh) {
+		x[2] = imu->roll; y[2] = imu->pitch;
+	}
+
+	printf("%-21s  %-21s  %s\033[K\n", "Joystick 1 (X/Y)", "Joystick 2 (X/Y)", "IMU (Roll/Pitch)");
+	for (unsigned i = 0; i < 3; i++) {
+		x[i] = ((x[i] - CONTROL_MIN) * (PLOT_WIDTH - 1) + CONTROL_MAX) /
+		       (CONTROL_MAX - CONTROL_MIN);
+		y[i] = ((CONTROL_MAX - y[i]) * (PLOT_HEIGHT - 1) + CONTROL_MAX) /
+		       (CONTROL_MAX - CONTROL_MIN);
+	}
+	for (int row = 0; row < PLOT_HEIGHT; row++) {
+		char line[3 * PLOT_WIDTH + 4 + 1];
+		unsigned pos = 0;
+		for (unsigned i = 0; i < 3; i++) {
+			for (int col = 0; col < PLOT_WIDTH; col++) {
+				char c = ' ';
+				if (fresh[i] && col == x[i] && row == y[i])
+					c = 'X';
+				else if (col == PLOT_WIDTH / 2 && row == PLOT_HEIGHT / 2)
+					c = fresh[i] ? '+' : '?';
+				else if (row == PLOT_HEIGHT / 2)
+					c = '-';
+				else if (col == PLOT_WIDTH / 2)
+					c = '|';
+				else if (row == 0 || row == PLOT_HEIGHT - 1)
+					c = (col == 0 || col == PLOT_WIDTH - 1) ? '+' : '-';
+				else if (col == 0 || col == PLOT_WIDTH - 1)
+					c = '|';
+				line[pos++] = c;
+			}
+			if (i < 2) {
+				line[pos++] = ' ';
+				line[pos++] = ' ';
+			}
+		}
+		line[pos] = '\0';
+		printf("%s\033[K\n", line);
+	}
+}
+
+// Formato comum para as idades das amostras e do último envio.
+static void format_age(char out[32], bool available, int64_t age_us)
+{
+	if (available)
+		snprintf(out, 32, "%lld ms", (long long)(age_us / 1000));
+	else
+		snprintf(out, 32, "--");
+}
+
 
 void task_diagnostics(void *arg)
 {
 	tx_context_t *ctx = arg;
 	TickType_t last_wake = xTaskGetTickCount();
 
+	// Limpar uma única vez; os heartbeats seguintes atualizam o mesmo espaço.
+	esp_log_set_vprintf(capture_log);
+	printf("\033[?25l\033[2J");
 	while (1) {
 		joystick_sample_t adc;
 		imu_sample_t imu;
@@ -22,35 +175,51 @@ void task_diagnostics(void *arg)
 		taskEXIT_CRITICAL(&ctx->diagnostics_lock);
 
 		int64_t now = esp_timer_get_time();
-		if (adc_ready)
-			printf("Joysticks: %6d %6d %6d %6d | age %lld ms\n",
-				   (int)adc.normalized[0], (int)adc.normalized[1],
-				   (int)adc.normalized[2], (int)adc.normalized[3],
-				   (long long)((now - adc.timestamp_us) / 1000));
-		else
-			puts("Joysticks: waiting for sample");
+		printf("\033[H");
+		section("TX / INPUTS");
+		draw_controls(&adc, adc_ready, &imu, imu_ready, now);
 
-		if (imu_ready)
-			printf("IMU: roll %+.2f / %+6d | pitch %+.2f / %+6d | age %lld ms\n",
-				   imu.roll_cdeg / 100.0, (int)imu.roll,
-				   imu.pitch_cdeg / 100.0, (int)imu.pitch,
-				   (long long)((now - imu.timestamp_us) / 1000));
-		else
-			puts("IMU: waiting for sample");
+		bool adc_fresh = adc_ready && now - adc.timestamp_us <= TX_INPUT_MAX_AGE_MS * 1000;
+		bool imu_fresh = imu_ready && now - imu.timestamp_us <= TX_INPUT_MAX_AGE_MS * 1000;
+		bool linked = diag.control_sent && now - diag.last_control_us <= FAILSAFE_TIMEOUT_MS * 1000;
+		char age[32], rssi[16];
 
-		printf("Buttons pending: %u | Errors: ADC=%lu IMU=%lu | Button drops=%lu\n",
-			   (unsigned)uxQueueMessagesWaiting(ctx->button_queue),
-			   (unsigned long)diag.adc_errors, (unsigned long)diag.imu_errors,
-			   (unsigned long)diag.button_drops);
+		section("HARDWARE");
+		format_age(age, adc_ready, adc_ready ? now - adc.timestamp_us : 0);
+		printf("%-8s %-10s | %-9s %10s | %-10s %10lu\033[K\n",
+		       "ADC", adc_fresh ? "OK" : adc_ready ? "STALE" : "NO SAMPLE",
+		       "Age", age, "Errors", (unsigned long)diag.adc_errors);
+		format_age(age, imu_ready, imu_ready ? now - imu.timestamp_us : 0);
+		printf("%-8s %-10s | %-9s %10s | %-10s %10lu\033[K\n",
+		       "IMU", imu_fresh ? "OK" : imu_ready ? "STALE" : "NO SAMPLE",
+		       "Age", age, "Errors", (unsigned long)diag.imu_errors);
+		printf("%-19s | %-9s %10u | %-10s %10lu\033[K\n",
+		       "Buttons", "Pending", (unsigned)uxQueueMessagesWaiting(ctx->button_queue),
+		       "Drops", (unsigned long)diag.button_drops);
+		printf("%-8s %-10s | %-9s %10lu | %-10s %10lu\033[K\n",
+		       "LCD", diag.lcd_online ? "OK" : "OFFLINE",
+		       "Drops", (unsigned long)diag.lcd_disconnects,
+		       "Recovered", (unsigned long)diag.lcd_recoveries);
 
-		printf("TX: CONTROL sent=%lu | Send errors=%lu | Reply drops=%lu | CONFIG timeouts=%lu",
-			   (unsigned long)diag.control_sent, (unsigned long)diag.send_errors,
-			   (unsigned long)diag.reply_drops, (unsigned long)diag.config_timeouts);
-		if (diag.control_sent)
-			printf(" | Last CONTROL %lld ms ago", (long long)((now - diag.last_control_us) / 1000));
+		section("ESP-NOW");
+		format_age(age, diag.control_sent != 0, diag.control_sent ? now - diag.last_control_us : 0);
 		if (diag.last_rssi)
-			printf(" | RX RSSI %d dBm", (int)diag.last_rssi);
-		printf("\n\n");
+			snprintf(rssi, sizeof(rssi), "%d dBm", (int)diag.last_rssi);
+		else
+			snprintf(rssi, sizeof(rssi), "--");
+		printf("%-8s %-10s | %-9s %10s | %-10s %10s\033[K\n",
+		       "Link", linked ? "OK" : "NO ACK", "Last sent", age, "RX RSSI", rssi);
+		printf("%-19s | %-9s %10lu | %-10s %10lu\033[K\n",
+		       "CONTROL", "Sent", (unsigned long)diag.control_sent,
+		       "Errors", (unsigned long)diag.send_errors);
+		printf("%-19s | %-9s %10lu | %-10s %10lu\033[K\n",
+		       "Timeouts", "Callback", (unsigned long)diag.callback_timeouts,
+		       "CONFIG", (unsigned long)diag.config_timeouts);
+		printf("%-19s | %-9s %10lu | %-21s\033[K\n",
+		       "Replies", "Drops", (unsigned long)diag.reply_drops, "");
+		draw_logs();
+		printf("\033[J");
+		fflush(stdout);
 
 		vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(DIAGNOSTICS_PERIOD_MS));
 	}
