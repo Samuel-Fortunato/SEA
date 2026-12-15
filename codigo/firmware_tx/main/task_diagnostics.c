@@ -11,14 +11,50 @@
 
 // A task de diagnóstico é a única que escreve no dashboard.
 // Os logs ESP-IDF são guardados num pequeno histórico, sem I/O no callback.
-#define DIAG_LOG_COUNT 8
-#define DIAG_LOG_ROWS 8
+#define DIAG_LOG_COUNT 12
 #define DIAG_LOG_WIDTH (3 * PLOT_WIDTH + 4)
-#define DIAG_LOG_LENGTH 160
+#define DIAG_LOG_LENGTH 256
 
 static portMUX_TYPE log_lock = portMUX_INITIALIZER_UNLOCKED;
-static char log_history[DIAG_LOG_COUNT][DIAG_LOG_LENGTH + 1];
+typedef struct {
+	char text[DIAG_LOG_LENGTH + 1];
+	uint32_t count;
+} diag_log_t;
+
+static diag_log_t log_history[DIAG_LOG_COUNT];
 static unsigned log_next, log_used;
+
+// ESP-IDF inclui o timestamp em cada mensagem. Ignorá-lo na comparação,
+// mas preservar o nível, a tag e o conteúdo para distinguir erros diferentes.
+static const char *log_key(const char *line)
+{
+	if ((line[0] == 'E' || line[0] == 'W' || line[0] == 'I' ||
+	     line[0] == 'D' || line[0] == 'V') && line[1] == ' ' && line[2] == '(') {
+		const char *end = strchr(line + 3, ')');
+		if (end && end[1] == ' ')
+			return end + 2;
+	}
+	return line;
+}
+
+static void record_log(const char *line)
+{
+	for (unsigned i = 0; i < log_used; i++) {
+		diag_log_t *entry = &log_history[i];
+		if (entry->text[0] == line[0] &&
+		    strcmp(log_key(entry->text), log_key(line)) == 0) {
+			if (entry->count < UINT32_MAX)
+				entry->count++;
+			return;
+		}
+	}
+	diag_log_t *entry = &log_history[log_next];
+	memcpy(entry->text, line, sizeof(entry->text));
+	entry->count = 1;
+	log_next = (log_next + 1) % DIAG_LOG_COUNT;
+	if (log_used < DIAG_LOG_COUNT)
+		log_used++;
+}
 
 static int capture_log(const char *format, va_list args)
 {
@@ -38,10 +74,7 @@ static int capture_log(const char *format, va_list args)
 	}
 	if (line[0]) {
 		taskENTER_CRITICAL(&log_lock);
-		memcpy(log_history[log_next], line, sizeof(line));
-		log_next = (log_next + 1) % DIAG_LOG_COUNT;
-		if (log_used < DIAG_LOG_COUNT)
-			log_used++;
+		record_log(line);
 		taskEXIT_CRITICAL(&log_lock);
 	}
 	return n;
@@ -57,7 +90,7 @@ static void section(const char *title)
 
 static void draw_logs(void)
 {
-	static char lines[DIAG_LOG_COUNT][DIAG_LOG_LENGTH + 1];
+	static diag_log_t lines[DIAG_LOG_COUNT];
 	unsigned used, next;
 	taskENTER_CRITICAL(&log_lock);
 	memcpy(lines, log_history, sizeof(lines));
@@ -67,24 +100,13 @@ static void draw_logs(void)
 
 	section("RECENT LOGS");
 
-	// Reservar até oito linhas físicas, sem linhas vazias entre mensagens.
-	// Se houver mensagens longas, dar prioridade às mais recentes.
-	unsigned first = used, rows = 0;
-	while (first > 0) {
-		const char *line = lines[(next + DIAG_LOG_COUNT - used + first - 1) % DIAG_LOG_COUNT];
-		unsigned needed = (strlen(line) + DIAG_LOG_WIDTH - 1) / DIAG_LOG_WIDTH;
-		if (rows + needed > DIAG_LOG_ROWS)
-			break;
-		rows += needed;
-		first--;
-	}
-	for (unsigned i = first; i < used; i++) {
-		const char *line = lines[(next + DIAG_LOG_COUNT - used + i) % DIAG_LOG_COUNT];
-		while (*line) {
-			printf("%.*s\033[K\n", DIAG_LOG_WIDTH, line);
-			size_t length = strlen(line);
-			line += length > DIAG_LOG_WIDTH ? DIAG_LOG_WIDTH : length;
-		}
+	// Uma mensagem por linha lógica: o terminal trata da quebra de linha.
+	for (unsigned i = 0; i < used; i++) {
+		const diag_log_t *entry = &lines[(next + DIAG_LOG_COUNT - used + i) % DIAG_LOG_COUNT];
+		printf("%s", entry->text);
+		if (entry->count > 1)
+			printf(" [x%lu]", (unsigned long)entry->count);
+		printf("\033[K\n");
 	}
 	if (!used)
 		printf("(No messages)\033[K\n");
@@ -226,6 +248,9 @@ void task_diagnostics(void *arg)
 		printf("\033[J");
 		fflush(stdout);
 
-		vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(DIAGNOSTICS_PERIOD_MS));
+		if (xTaskDelayUntil(&last_wake, pdMS_TO_TICKS(DIAGNOSTICS_PERIOD_MS)) == pdFALSE) {
+			vTaskDelay(1);
+			last_wake = xTaskGetTickCount();
+		}
 	}
 }

@@ -185,9 +185,8 @@ void task_buttons(void *arg)
         // 5. Envio não bloqueante (timeout 0): a task nunca fica presa à espera
         //    da task_interface; se a fila estiver cheia o evento perde-se e conta-se
         if (xQueueSend(ctx->button_queue, &event, 0) != pdTRUE) {
-            uint32_t drops = count_drop(ctx);   // atualiza diagnóstico
-            ESP_LOGW(TAG, "button_queue cheia: %s descartado (drops=%lu)",
-                     button_names[event], (unsigned long)drops);
+            count_drop(ctx);   // contador total apresentado no dashboard
+            ESP_LOGW(TAG, "button_queue cheia: %s descartado", button_names[event]);
         } else {
             ESP_LOGD(TAG, "Botao %s -> button_queue", button_names[event]);
         }

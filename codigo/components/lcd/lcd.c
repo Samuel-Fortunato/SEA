@@ -45,9 +45,8 @@ static i2c_master_dev_handle_t dev;
 static bool ready;
 static lcd_config_t cfg;
 
-// Macro para error check: se expr falhar, imprime o erro e retorna da função
-// #expr converte a expressão numa string para identificar onde falhou
-#define TRY(expr) ESP_RETURN_ON_ERROR((expr), "LCD", #expr)
+// Propagar o erro sem repetir a mesma falha a cada nível do driver.
+#define TRY(expr) do { esp_err_t err_ = (expr); if (err_ != ESP_OK) return err_; } while (0)
 
 /**
  * @brief Envia bytes ao PCF8574 e invalida o estado do driver se falhar
