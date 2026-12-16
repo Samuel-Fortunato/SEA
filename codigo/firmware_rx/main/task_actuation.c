@@ -173,8 +173,13 @@ static void compute_pwm(const rx_settings_t *config, const control_data_t *contr
 {
     // 1.
     int32_t curved[CH_COUNT];   // canais depois da curva
-    for (unsigned c = 0; c < CH_COUNT; c++)
-        curved[c] = apply_curve(control->channels[c], &config->curves[c]);
+    for (unsigned c = 0; c < CH_COUNT; c++) {
+        // Flaps são um comando unipolar: recolhidos não introduzem offset.
+        int32_t value = control->channels[c];
+        if (c == CH_FLAPS && value == CONTROL_MIN)
+            value = CONTROL_CENTER;
+        curved[c] = apply_curve(value, &config->curves[c]);
+    }
 
     for (unsigned s = 0; s < SERVO_COUNT; s++) {
         const servo_config_t *servo = &config->servos[s];  // limites do servo s

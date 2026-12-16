@@ -451,6 +451,21 @@ void app_main(void)
     result("CONFIG traffic does not refresh failsafe", diag().link == RX_FAILSAFE &&
            diag().control_lost == before.control_lost + 1);
 
+    // 18. Flaperons: Flaps OFF sem offset, ON a 30 %, saturação a 100 %.
+    rx_settings_t flaperons = defaults;
+    flaperons.mixing[0][CH_FLAPS] = 3 * MIX_SCALE / 10;
+    flaperons.mixing[1][CH_FLAPS] = 3 * MIX_SCALE / 10;
+    send_config(30, &flaperons);
+    result("Flaperons configuration accepted", ack_is(30, CONFIG_OK));
+    send_control(SESSION + 1, 6, 0, 0, 0, CONTROL_MIN);
+    result("Flaps OFF: no offset", pwm_is(1500, 1500, 1500, 1500));
+    send_control(SESSION + 1, 7, 0, 0, 0, CONTROL_MAX);
+    result("Flaps ON: +30 percent", pwm_is(1799, 1799, 1500, 1500));
+    send_control(SESSION + 1, 8, CONTROL_MAX, 0, 0, CONTROL_MAX);
+    result("Roll + Flaps saturates at maximum", pwm_is(2500, 801, 1500, 1500));
+    send_config(31, &example);
+    result("Restore previous test config", ack_is(31, CONFIG_OK));
+
     rx_diagnostics_t d = diag();
     printf("\nCounters: received=%lu invalid=%lu drops=%lu lost=%lu config_errors=%lu rssi=%d\n",
            (unsigned long)d.received, (unsigned long)d.invalid, (unsigned long)d.queue_drops,

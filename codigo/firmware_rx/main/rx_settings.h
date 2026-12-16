@@ -33,8 +33,8 @@
  * @param[out] config Configuração a preencher (NULL é ignorado).
  * @note Servos 500/1500/2500 us sem inversão; curvas lineares (intensidade 0);
  * mixing: servo 1 = +Roll, servo 2 = -Roll, servo 3 = +Pitch, servo 4 = +Yaw.
- * AUX, Flaps e Gear ficam a 0 no mixing inicial (Flaps/Gear desligados valem
- * -CONTROL_MAX e iam introduzir um offset nos servos).
+ * AUX, Flaps e Gear ficam a 0 no mixing inicial. Flaps OFF não introduz
+ * offset; Gear mantém os dois extremos do canal.
  */
 void rx_settings_defaults(rx_settings_t *config);
 

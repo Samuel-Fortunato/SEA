@@ -8,7 +8,7 @@
 - RX guarda curvas por canal, mixing 4×6, inversão/centro/limites por servo. Sem sensibilidade independente.
 - Curvas: linear x; expo (1-a)x+a x³; S (1-a)x+a(3x-x³)/2, a=intensidade/100. Aritmética inteira (usar int64_t para produtos cúbicos e mixing, rever overflow se mudar resolução).
 - Ordem RX: curva → mixing (1000=1) → saturação → inversão → PWM assimétrico em torno do centro. Limites físicos seguros fixos no driver; limites configuráveis dentro deles.
-- Flaps/Gear a -CONTROL_MAX quando desligados: o mixing pode introduzir offset. Definir matriz inicial e testar antes de ligar a mecânica.
+- Flaps/Gear são transmitidos nos extremos. Antes das curvas e do mixing, o RX interpreta Flaps OFF como 0 e ON como +CONTROL_MAX; Gear mantém -CONTROL_MAX/+CONTROL_MAX. Testar antes de ligar a mecânica.
 
 ## Protocolo v1
 
