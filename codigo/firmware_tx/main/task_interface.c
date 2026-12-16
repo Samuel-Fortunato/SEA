@@ -639,9 +639,10 @@ static void render_home(tx_context_t *ctx, char lines[4][21])
     percent(p, use_imu ? imu.pitch : adc.normalized[1], rp_ok);
     percent(y, adc.normalized[2], adc_ok);
     percent(a, adc.normalized[3], adc_ok);
-    snprintf(lines[0], 21, "%-8s     Link:%s", use_imu ? "IMU" : "Joystick", linked ? "OK" : "--");
-    snprintf(lines[1], 21, "R:%4s%% P:%4s%% %s", r, p, imu_ok ? "" : "IMU!");
-    snprintf(lines[2], 21, "Y:%4s%% A:%4s%% %s", y, a, adc_ok ? "" : "ADC!");
+    const char *fault = !imu_ok && !adc_ok ? "I!A!" : !imu_ok ? "IMU!" : !adc_ok ? "ADC!" : "";
+    snprintf(lines[0], 21, "%-8s %-4s L:%s", use_imu ? "IMU" : "Joystick", fault, linked ? "OK" : "--");
+    snprintf(lines[1], 21, "Roll %4s%% Yaw %4s%%", r, y);
+    snprintf(lines[2], 21, "Pitch%4s%% AUX %4s%%", p, a);
     snprintf(lines[3], 21, "F:%-3s   Menu   G:%3s", state.flaps ? "ON" : "OFF", state.gear ? "ON" : "OFF");
 }
 
