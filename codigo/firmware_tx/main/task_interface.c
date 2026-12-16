@@ -8,7 +8,7 @@
 typedef enum {
     HOME, MAIN_MENU, MODE_MENU, TX_MENU, DEADZONE_MENU, INVERT_MENU, IMU_MENU,
     RX_MENU, SERVO_MENU, SERVO_FIELDS, CURVE_MENU, CURVE_FIELDS,
-    MIX_SERVO_MENU, MIX_CHANNEL_MENU, MIX_TEST_MENU
+    MIX_SERVO_MENU, MIX_CHANNEL_MENU, MIX_PRESET_MENU
 } screen_t;
 
 typedef enum {
@@ -57,49 +57,50 @@ static const char *const main_items[] = {"Control mode", "TX settings", "RX sett
 static const char *const tx_items[] = {
     "Calibrate sticks", "Joystick deadzone", "Joystick inversion", "Zero IMU", "IMU max angle"
 };
-static const char *const rx_items[] = {"Servo settings", "Curves", "Mixing", "Test mixing"};
-static const char *const mix_test_items[] = {
-    "Neutral", "One to one", "Sum / cancel", "Flapperons", "Flaps / Gear", "Restore default"
+static const char *const rx_items[] = {"Mixing presets", "Manual mixing", "Servo settings", "Curves"};
+static const char *const mix_preset_items[] = {
+    "One to one", "Sum / cancel", "Flaperons", "Elevons", "Flaps / Gear"
 };
 
-// Matrizes de bancada; não alterar limites, centros, curvas ou inversões.
-static const int16_t mix_tests[][SERVO_COUNT][CH_COUNT] = {
-    {{0}}, // Neutral: todos ao centro, independentemente dos inputs.
+// Presets alteram apenas a matriz de mixing, preservando a configuração dos servos e curvas.
+static const int16_t mix_presets[][SERVO_COUNT][CH_COUNT] = {
     {
-        [0] = {[CH_ROLL] = MIX_SCALE / 4},
-        [1] = {[CH_PITCH] = MIX_SCALE / 4},
-        [2] = {[CH_YAW] = MIX_SCALE / 4},
-        [3] = {[CH_AUX] = MIX_SCALE / 4},
-    },
-    {
-        [0] = {[CH_ROLL] = MIX_SCALE / 4},
-        [1] = {[CH_ROLL] = -MIX_SCALE / 4, [CH_PITCH] = MIX_SCALE / 4},
-        [2] = {[CH_PITCH] = MIX_SCALE / 4},
-        [3] = {[CH_YAW] = MIX_SCALE / 4, [CH_AUX] = MIX_SCALE / 4},
-    },
-    {
-        [0] = {[CH_ROLL] = MIX_SCALE / 4, [CH_FLAPS] = MIX_SCALE / 10},
-        [1] = {[CH_ROLL] = -MIX_SCALE / 4, [CH_FLAPS] = MIX_SCALE / 10},
-        [2] = {[CH_PITCH] = MIX_SCALE / 4},
-        [3] = {[CH_YAW] = MIX_SCALE / 4},
-    },
-    {
-        [1] = {[CH_FLAPS] = MIX_SCALE / 10},
-        [3] = {[CH_GEAR] = MIX_SCALE / 10},
-    },
-    { // Defaults de rx_settings_defaults().
         [0] = {[CH_ROLL] = MIX_SCALE},
-        [1] = {[CH_ROLL] = -MIX_SCALE},
+        [1] = {[CH_PITCH] = MIX_SCALE},
+        [2] = {[CH_YAW] = MIX_SCALE},
+        [3] = {[CH_AUX] = MIX_SCALE},
+    },
+    {
+        [0] = {[CH_ROLL] = MIX_SCALE / 2, [CH_YAW] = MIX_SCALE / 2},
+        [1] = {[CH_PITCH] = MIX_SCALE / 2, [CH_AUX] = MIX_SCALE / 2},
+        [2] = {[CH_YAW] = MIX_SCALE / 2},
+        [3] = {[CH_AUX] = MIX_SCALE / 2},
+    },
+    {
+        [0] = {[CH_ROLL] = MIX_SCALE, [CH_FLAPS] = 3 * MIX_SCALE / 10},
+        [1] = {[CH_ROLL] = -MIX_SCALE, [CH_FLAPS] = 3 * MIX_SCALE / 10},
         [2] = {[CH_PITCH] = MIX_SCALE},
         [3] = {[CH_YAW] = MIX_SCALE},
     },
+    {
+        [0] = {[CH_ROLL] = MIX_SCALE / 2, [CH_PITCH] = MIX_SCALE / 2},
+        [1] = {[CH_ROLL] = -MIX_SCALE / 2, [CH_PITCH] = MIX_SCALE / 2},
+        [2] = {[CH_AUX] = MIX_SCALE},
+        [3] = {[CH_YAW] = MIX_SCALE},
+    },
+    {
+        [1] = {[CH_FLAPS] = MIX_SCALE / 2},
+        [3] = {[CH_GEAR] = MIX_SCALE},
+    },
 };
-static_assert(sizeof(mix_tests) / sizeof(mix_tests[0]) ==
-              sizeof(mix_test_items) / sizeof(mix_test_items[0]));
+static_assert(sizeof(mix_presets) / sizeof(mix_presets[0]) ==
+              sizeof(mix_preset_items) / sizeof(mix_preset_items[0]));
 static const char *const modes[] = {"Joystick", "IMU"};
 static const char *const axes[] = {"J1 X (Roll)", "J1 Y (Pitch)", "J2 X (Yaw)", "J2 Y (AUX)"};
 static const char *const imu_axes[] = {"Roll", "Pitch"};
-static const char *const servos[] = {"Servo 1", "Servo 2", "Servo 3", "Servo 4"};
+static const char *const servos[] = {
+    "S1 Left wing", "S2 Right wing", "S3 Elevator/AUX", "S4 Rudder"
+};
 static const char *const channels[] = {"Roll", "Pitch", "Yaw", "AUX", "Flaps", "Gear"};
 static const char *const servo_fields[] = {"Min", "Center", "Max", "Inverted"};
 static const char *const curve_fields[] = {"Type", "Intensity"};
@@ -402,7 +403,7 @@ static unsigned menu_count(screen_t screen)
     switch (screen) {
     case MAIN_MENU: return 3;
     case RX_MENU: return 4;
-    case MIX_TEST_MENU: return sizeof(mix_test_items) / sizeof(mix_test_items[0]);
+    case MIX_PRESET_MENU: return sizeof(mix_preset_items) / sizeof(mix_preset_items[0]);
     case MODE_MENU: case IMU_MENU: case CURVE_FIELDS: return 2;
     case TX_MENU: return 5;
     case DEADZONE_MENU: case INVERT_MENU: case SERVO_MENU:
@@ -459,12 +460,12 @@ static void select_menu(tx_context_t *ctx, interface_t *ui)
                        menu.screen == INVERT_MENU ? FIELD_AXIS_INVERT : FIELD_IMU_MAX);
         break;
     case RX_MENU:
-        enter(ui, i == 0 ? SERVO_MENU : i == 1 ? CURVE_MENU :
-                  i == 2 ? MIX_SERVO_MENU : MIX_TEST_MENU);
+        enter(ui, i == 0 ? MIX_PRESET_MENU : i == 1 ? MIX_SERVO_MENU :
+                  i == 2 ? SERVO_MENU : CURVE_MENU);
         break;
-    case MIX_TEST_MENU:
-        ui->dirty |= memcmp(ui->rx.mixing, mix_tests[i], sizeof(ui->rx.mixing)) != 0;
-        memcpy(ui->rx.mixing, mix_tests[i], sizeof(ui->rx.mixing));
+    case MIX_PRESET_MENU:
+        ui->dirty |= memcmp(ui->rx.mixing, mix_presets[i], sizeof(ui->rx.mixing)) != 0;
+        memcpy(ui->rx.mixing, mix_presets[i], sizeof(ui->rx.mixing));
         request_exit(ui, true);
         break;
     case SERVO_MENU: case MIX_SERVO_MENU:
@@ -742,7 +743,7 @@ static void render_menu(interface_t *ui, char lines[4][21])
     case INVERT_MENU: items = axes; title = "Invert axis"; break;
     case IMU_MENU: items = imu_axes; title = "IMU max angle"; break;
     case RX_MENU: items = rx_items; break;
-    case MIX_TEST_MENU: items = mix_test_items; title = "Test mixing"; break;
+    case MIX_PRESET_MENU: items = mix_preset_items; title = "Mixing presets"; break;
     case SERVO_MENU: items = servos; title = "Servo settings"; break;
     case MIX_SERVO_MENU: items = servos; title = "Mixing servo"; break;
     case SERVO_FIELDS: items = servo_fields; title = servos[ui->servo]; break;
