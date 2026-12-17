@@ -1,0 +1,893 @@
+<!doctype html>
+<html lang="pt-PT">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SEA — Controlo remoto PWM configurável</title>
+    <link rel="stylesheet" href="vendor/reset.css" />
+    <link rel="stylesheet" href="vendor/reveal.css" />
+    <link rel="stylesheet" href="estilo.css" />
+  </head>
+  <body>
+    <div class="reveal">
+      <div class="slides">
+        <section class="cover" data-number="01">
+          <div class="course">SEA · Engenharia Aeroespacial · Universidade de Aveiro</div>
+          <h1 class="cover-title">Controlo remoto<br />com output PWM<br />configurável</h1>
+          <div class="cover-rule"></div>
+          <div class="author">Samuel e Diogo</div>
+          <div class="date">17 de dezembro de 2026</div>
+          <aside class="notes">20 s. Apresentar o projeto e a equipa.</aside>
+        </section>
+        <section data-number="02">
+          <header class="title"><h2>Objetivo do projeto</h2></header>
+          <div class="content">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 32px">
+              <figure class="photo">
+                <div class="photo-box" style="height: 305px" data-photo="assets/fotos/tx.jpg">
+                  <div>
+                    <b>Fotografia a inserir</b
+                    ><span
+                      >Fotografia do comando TX real, de cima ou a três quartos. Mostrar os dois
+                      joysticks, os cinco botões e o LCD ligado.</span
+                    ><code>tx.jpg</code>
+                  </div>
+                </div>
+                <figcaption>TX — comando remoto</figcaption>
+              </figure>
+              <figure class="photo">
+                <div class="photo-box" style="height: 305px" data-photo="assets/fotos/rx.jpg">
+                  <div>
+                    <b>Fotografia a inserir</b
+                    ><span
+                      >Fotografia do RX real com a placa ESP32-C6, a breadboard, alimentação e os
+                      quatro servos ligados.</span
+                    ><code>rx.jpg</code>
+                  </div>
+                </div>
+                <figcaption>RX — módulo de atuação</figcaption>
+              </figure>
+            </div>
+            <p style="font-size: 27px; margin-top: 27px">
+              <strong
+                >Medir os eixos de controlo, transmitir os valores por ESP-NOW e processá-los de
+                forma configurável no RX, gerando quatro sinais PWM.</strong
+              >
+            </p>
+          </div>
+          <footer class="foot"><span>SEA</span><span>02 / 14</span></footer>
+          <aside class="notes">
+            50 s. O TX adquire os eixos dos joysticks ou a inclinação do IMU, e os estados dos
+            botões. Transmite seis canais ao RX por ESP-NOW. O RX processa os canais segundo os
+            parâmetros configurados e gera quatro sinais PWM.
+          </aside>
+        </section>
+        <section data-number="03">
+          <header class="title"><h2>Protocolo e failsafe</h2></header>
+          <div class="content">
+            <div class="packet">
+              <div>Versão<br /><strong>1 B</strong></div>
+              <div>Tipo<br /><strong>1 B</strong></div>
+              <div>Sequência<br /><strong>2 B</strong></div>
+              <div>Sessão<br /><strong>4 B</strong></div>
+              <div class="payload">Payload<br /><strong>0–88 B</strong></div>
+            </div>
+            <p class="small muted" style="margin: 9px 0 23px">
+              Cabeçalho de 8 bytes + dados específicos de cada tipo de mensagem
+            </p>
+            <div class="cols" style="grid-template-columns: 1.28fr 0.72fr; gap: 46px">
+              <div>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Tipo</th>
+                      <th>Payload</th>
+                      <th class="num">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>1</td>
+                      <td>CONTROL</td>
+                      <td>6 × int16</td>
+                      <td class="num">20 B</td>
+                    </tr>
+                    <tr>
+                      <td>2</td>
+                      <td>GET</td>
+                      <td>—</td>
+                      <td class="num">8 B</td>
+                    </tr>
+                    <tr>
+                      <td>3</td>
+                      <td>RESPONSE</td>
+                      <td>Configuração</td>
+                      <td class="num">96 B</td>
+                    </tr>
+                    <tr>
+                      <td>4</td>
+                      <td>SET</td>
+                      <td>Configuração</td>
+                      <td class="num">96 B</td>
+                    </tr>
+                    <tr>
+                      <td>5</td>
+                      <td>ACK</td>
+                      <td>Resultado</td>
+                      <td class="num">9 B</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="failsafe">
+                <h3>Failsafe</h3>
+                <p class="big-number">200 ms</p>
+                <p>
+                  Sem receber um novo CONTROL válido, o RX coloca os servos nos centros
+                  configurados.
+                </p>
+                <p class="small muted" style="margin-top: 20px">
+                  O número de sequência permite rejeitar mensagens repetidas ou antigas.
+                </p>
+              </div>
+            </div>
+          </div>
+          <footer class="foot"><span>SEA</span><span>03 / 14</span></footer>
+          <aside class="notes">
+            50 s. Cada mensagem tem um cabeçalho fixo e um payload dependente do tipo. CONTROL
+            transporta seis inteiros de 16 bits. GET consulta; RESPONSE devolve; SET altera; ACK
+            indica o resultado. O RX centra os servos após 200 ms sem novo CONTROL válido.
+          </aside>
+        </section>
+        <section data-number="04">
+          <header class="title"><h2>Comunicação ESP-NOW</h2></header>
+          <div class="content">
+            <div class="communication">
+              <div class="communication-text">
+                <h3>Ligação direta entre os ESP32</h3>
+                <p>Sem router nem configuração IP.</p>
+                <div class="rule"></div>
+                <h3>Controlo periódico</h3>
+                <p>50 Hz — um envio a cada 20 ms.</p>
+                <div class="rule"></div>
+                <h3>Configuração remota</h3>
+                <p>
+                  Pedido e resposta com o mesmo número de sequência. Até 3 tentativas, timeout de
+                  250 ms.
+                </p>
+                <p class="small muted" style="margin-top: 15px">
+                  Sequência ilustrativa, não à escala temporal.
+                </p>
+              </div>
+              <div class="sequence-panel">
+                <svg
+                  viewBox="0 0 725 465"
+                  width="100%"
+                  role="img"
+                  aria-label="Sequência exemplificativa de mensagens CONTROL, GET, RESPONSE, SET e ACK"
+                >
+                  <defs>
+                    <marker
+                      id="seq-arrow"
+                      viewBox="0 0 10 10"
+                      refX="9"
+                      refY="5"
+                      markerWidth="7"
+                      markerHeight="7"
+                      orient="auto-start-reverse"
+                    >
+                      <path d="M0 0L10 5L0 10Z" fill="#286dd3" />
+                    </marker>
+                    <marker
+                      id="cfg-arrow"
+                      viewBox="0 0 10 10"
+                      refX="9"
+                      refY="5"
+                      markerWidth="7"
+                      markerHeight="7"
+                      orient="auto-start-reverse"
+                    >
+                      <path d="M0 0L10 5L0 10Z" fill="#087c80" />
+                    </marker>
+                  </defs>
+                  <g
+                    font-family="Arial"
+                    font-size="21"
+                    fill="#182b36"
+                    text-anchor="middle"
+                    font-weight="bold"
+                  >
+                    <text x="100" y="29">TX</text>
+                    <text x="625" y="29">RX</text>
+                  </g>
+                  <g stroke="#87999e" stroke-width="2" stroke-dasharray="5 6">
+                    <path d="M100 42V455 M625 42V455" />
+                  </g>
+                  <g stroke="#286dd3" stroke-width="2.5" marker-end="url(#seq-arrow)">
+                    <path d="M100 78H625" />
+                    <path d="M100 125H625" />
+                    <path d="M100 267H625" />
+                    <path d="M100 439H625" />
+                  </g>
+                  <g stroke="#087c80" stroke-width="2.5" marker-end="url(#cfg-arrow)">
+                    <path d="M100 172H625" />
+                    <path d="M625 219H100" />
+                    <path d="M100 344H625" />
+                    <path d="M625 391H100" />
+                  </g>
+                  <g text-anchor="middle" font-family="Arial" font-size="19" fill="#286dd3">
+                    <text x="362" y="68">CONTROL (1) · seq. n</text>
+                    <text x="362" y="115">CONTROL (1) · seq. n+1</text>
+                    <text x="362" y="257">CONTROL (1) · seq. n+2</text>
+                    <text x="362" y="429">CONTROL (1) · seq. …</text>
+                  </g>
+                  <g text-anchor="middle" font-family="Arial" font-size="19" fill="#087c80">
+                    <text x="362" y="162">GET (2) · seq. k</text>
+                    <text x="362" y="209">RESPONSE (3) · seq. k</text>
+                    <text x="362" y="334">SET (4) · seq. k+1</text>
+                    <text x="362" y="381">ACK (5) · seq. k+1</text>
+                  </g>
+                  <text
+                    x="362"
+                    y="302"
+                    text-anchor="middle"
+                    font-family="Arial"
+                    font-size="16"
+                    fill="#56636b"
+                  >
+                    … edição dos parâmetros no TX …
+                  </text>
+                </svg>
+              </div>
+            </div>
+          </div>
+          <footer class="foot"><span>SEA</span><span>04 / 14</span></footer>
+          <aside class="notes">
+            50 s. ESP-NOW permite comunicação direta entre os dois ESP32. Mostrar CONTROL a cada 20
+            ms, depois GET/RESPONSE e SET/ACK. O controlo continua durante a configuração. CONTROL e
+            configuração têm contadores de sequência independentes. As respostas repetem a sequência
+            do pedido. O exemplo não representa tempos medidos.
+          </aside>
+        </section>
+        <section data-number="05">
+          <header class="title"><h2>Proposta inicial</h2></header>
+          <div class="diagram-window">
+            <img
+              data-id="funcional-inicial"
+              class=""
+              src="assets/funcional-inicial.svg"
+              alt="funcional-inicial"
+              style="left: 0px; top: 14.224px; width: 1176px; height: 504.551px"
+            />
+          </div>
+          <footer class="foot"><span>3 de dezembro de 2026</span><span>05 / 14</span></footer>
+          <aside class="notes">
+            40 s. Mostrar o projeto originalmente pensado, de 3 de dezembro: IMU e retorno opcional,
+            foco numa mistura de flaperons e persistência RX. Não explicar em detalhe uma versão
+            antiga.
+          </aside>
+        </section>
+        <section data-number="06">
+          <header class="title"><h2>Arquitetura implementada</h2></header>
+          <div class="diagram-window">
+            <img
+              data-id="funcional-atual"
+              class=""
+              src="assets/funcional-atual.svg"
+              alt="funcional-atual"
+              style="left: 0px; top: 14.224px; width: 1176px; height: 504.551px"
+            />
+            <div
+              class="diagram-overlay fragment fade-out"
+              style="
+                left: 0px;
+                top: 14.224399045134078px;
+                width: 1176px;
+                height: 504.55120190973184px;
+              "
+            >
+              <svg viewBox="0 0 1000 429" xmlns="http://www.w3.org/2000/svg">
+                <g fill="none" stroke="#b65c21" stroke-width="2.8" stroke-dasharray="7 4">
+                  <rect x="180" y="113" width="110" height="60" />
+                  <rect x="342" y="113" width="122" height="60" />
+                  <rect x="172" y="276" width="125" height="62" />
+                  <rect x="460" y="214" width="81" height="42" />
+                  <rect x="675" y="190" width="124" height="62" />
+                  <rect x="844" y="275" width="121" height="58" />
+                </g>
+              </svg>
+            </div>
+          </div>
+          <footer class="foot">
+            <span
+              >IMU · NVS no TX · botões contextuais · retorno · mixing 4 × 6 · servos
+              configuráveis</span
+            ><span>06 / 14</span>
+          </footer>
+          <aside class="notes">
+            1 min. Comparar nas mesmas posições: IMU integrado, NVS TX, botões com funções
+            contextuais, retorno obrigatório para configuração, mixing geral e quatro saídas
+            configuráveis. Avançar uma vez para retirar os destaques. Não sugerir que os blocos
+            tracejados são hardware novo: são alterações de requisitos/implementação.
+          </aside>
+        </section>
+        <section
+          data-auto-animate
+          data-auto-animate-id="tasks"
+          data-auto-animate-duration="0.85"
+          data-number="07"
+        >
+          <header class="title"><h2>Arquitetura de tasks</h2></header>
+          <div class="diagram-window">
+            <img
+              data-id="task-diagram"
+              class=""
+              src="assets/tasks-base.svg"
+              alt="tasks-base"
+              style="left: 120.106px; top: 0px; width: 935.788px; height: 533px"
+            />
+          </div>
+          <footer class="foot"><span>FreeRTOS · tick de 1 kHz</span><span>07 / 14</span></footer>
+          <aside class="notes">
+            30 s. Cada módulo tem tarefas e recursos independentes. Neste estado estão ocultos os
+            elementos de diagnóstico para facilitar a leitura. Explicar a legenda e avançar para o
+            TX.
+          </aside>
+        </section>
+        <section
+          data-auto-animate
+          data-auto-animate-id="tasks"
+          data-auto-animate-duration="0.85"
+          data-number="08"
+        >
+          <header class="title"><h2>TX — aquisição, interface e transmissão</h2></header>
+          <div class="diagram-window">
+            <img
+              data-id="task-diagram"
+              class=""
+              src="assets/tasks-base.svg"
+              alt="tasks-base"
+              style="left: 135.447px; top: -209.705px; width: 1534.079px; height: 873.77px"
+            />
+          </div>
+          <footer class="foot">
+            <span>Amostragem 100 Hz · interface até 10 Hz · CONTROL a 50 Hz</span
+            ><span>08 / 14</span>
+          </footer>
+          <aside class="notes">
+            1 min 45 s. Seguir os dados da esquerda para a direita: joysticks e IMU a 100 Hz, filas
+            de um elemento para a amostra recente. Botões por interrupção e debounce. LCD e IMU
+            partilham I²C. Interface edita parâmetros, estado TX protegido por mutex. Task
+            transmissão escolhe a fonte, envia CONTROL a 50 Hz e gere GET/SET e respostas.
+            Prioridade da transmissão 6, aquisição 5, botões 4, interface 3.
+          </aside>
+        </section>
+        <section
+          data-auto-animate
+          data-auto-animate-id="tasks"
+          data-auto-animate-duration="0.85"
+          data-number="09"
+        >
+          <header class="title"><h2>RX — receção e atuação</h2></header>
+          <div class="diagram-window">
+            <img
+              data-id="task-diagram"
+              class=""
+              src="assets/tasks-base.svg"
+              alt="tasks-base"
+              style="left: -1194.454px; top: -482.238px; width: 2228.068px; height: 1269.048px"
+            />
+          </div>
+          <footer class="foot">
+            <span>Callback Wi-Fi → queue RX [16] → task atuação → LEDC</span><span>09 / 14</span>
+          </footer>
+          <aside class="notes">
+            1 min. Callback só copia para a fila sem bloquear. Task atuação de prioridade 5
+            descodifica, valida, calcula PWM e processa configuração. LEDC gera quatro sinais de 50
+            Hz em hardware. Configuração RX ativa e NVS. Failsafe por timeout.
+          </aside>
+        </section>
+        <section data-number="10">
+          <header class="title"><h2>Processamento dos sinais</h2></header>
+          <div class="content">
+            <div class="signal-grid">
+              <div>
+                <h3>Calibração e normalização (TX)</h3>
+                <p class="small" style="margin: 10px 0 12px">
+                  Após uma média móvel de 20 amostras, usar o mínimo, o centro e o máximo medidos na
+                  calibração. A zona morta à volta do centro evita pequenos movimentos
+                  involuntários.
+                </p>
+                <svg
+                  viewBox="0 0 555 181"
+                  width="100%"
+                  role="img"
+                  aria-label="Valores ADC calibrados mapeados para o intervalo simétrico de 16 bits"
+                >
+                  <rect x="0" y="0" width="555" height="181" fill="#fff" />
+                  <g font-family="Arial" font-size="17" fill="#42545a" text-anchor="middle">
+                    <text x="49" y="25">mínimo</text>
+                    <text x="275" y="25">centro</text>
+                    <text x="506" y="25">máximo</text>
+                    <text x="49" y="155">−32767</text>
+                    <text x="275" y="155">0</text>
+                    <text x="506" y="155">+32767</text>
+                  </g>
+                  <rect x="252" y="40" width="46" height="29" fill="#d9eae8" />
+                  <path
+                    d="M49 55H506 M49 40V69 M275 40V69 M506 40V69"
+                    stroke="#647981"
+                    stroke-width="2"
+                  />
+                  <g stroke="#087c80" stroke-width="2.5" fill="none">
+                    <path d="M49 77V126 M275 77V126 M506 77V126" />
+                    <path
+                      d="M43 120L49 126L55 120 M269 120L275 126L281 120 M500 120L506 126L512 120"
+                    />
+                  </g>
+                  <text
+                    x="275"
+                    y="94"
+                    text-anchor="middle"
+                    font-size="14"
+                    font-family="Arial"
+                    fill="#087c80"
+                    transform="translate(0,-10)"
+                  >
+                    zona morta
+                  </text>
+                </svg>
+                <p class="small">
+                  <strong>int16_t:</strong> 16 bits com sinal; 2¹⁵ − 1 = 32767. Usa-se −32767 a
+                  +32767 para manter a simetria.
+                </p>
+                <p class="small muted" style="margin-top: 10px">
+                  IMU: subtrair o ângulo neutro e mapear a inclinação máxima configurada para os
+                  mesmos extremos.
+                </p>
+              </div>
+              <div>
+                <h3>Curvas de resposta (RX)</h3>
+                <div class="curve-chart">
+                  <svg
+                    viewBox="0 0 560 390"
+                    width="100%"
+                    role="img"
+                    aria-label="Curvas teóricas linear, exponencial e sigmoide com intensidade 100%"
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    <rect x="0" y="0" width="560" height="390" fill="white" />
+                    <path d="M66.0 22V340 M66 340.0H534" stroke="#dce3e4" stroke-width="1" />
+                    <text x="66.0" y="363" text-anchor="middle" font-size="15" fill="#42545a">
+                      -1
+                    </text>
+                    <text x="56" y="345.0" text-anchor="end" font-size="15" fill="#42545a">-1</text>
+                    <path d="M183.0 22V340 M66 260.5H534" stroke="#dce3e4" stroke-width="1" />
+                    <text x="183.0" y="363" text-anchor="middle" font-size="15" fill="#42545a">
+                      -0.5
+                    </text>
+                    <text x="56" y="265.5" text-anchor="end" font-size="15" fill="#42545a">
+                      -0.5
+                    </text>
+                    <path d="M300.0 22V340 M66 181.0H534" stroke="#dce3e4" stroke-width="1" />
+                    <text x="300.0" y="363" text-anchor="middle" font-size="15" fill="#42545a">
+                      0
+                    </text>
+                    <text x="56" y="186.0" text-anchor="end" font-size="15" fill="#42545a">0</text>
+                    <path d="M417.0 22V340 M66 101.5H534" stroke="#dce3e4" stroke-width="1" />
+                    <text x="417.0" y="363" text-anchor="middle" font-size="15" fill="#42545a">
+                      0.5
+                    </text>
+                    <text x="56" y="106.5" text-anchor="end" font-size="15" fill="#42545a">
+                      0.5
+                    </text>
+                    <path d="M534.0 22V340 M66 22.0H534" stroke="#dce3e4" stroke-width="1" />
+                    <text x="534.0" y="363" text-anchor="middle" font-size="15" fill="#42545a">
+                      1
+                    </text>
+                    <text x="56" y="27.0" text-anchor="end" font-size="15" fill="#42545a">1</text>
+                    <path d="M66 181.0H534 M300.0 22V340" stroke="#65757b" stroke-width="1.5" />
+                    <polyline
+                      points="66.00,340.00 68.34,338.41 70.68,336.82 73.02,335.23 75.36,333.64 77.70,332.05 80.04,330.46 82.38,328.87 84.72,327.28 87.06,325.69 89.40,324.10 91.74,322.51 94.08,320.92 96.42,319.33 98.76,317.74 101.10,316.15 103.44,314.56 105.78,312.97 108.12,311.38 110.46,309.79 112.80,308.20 115.14,306.61 117.48,305.02 119.82,303.43 122.16,301.84 124.50,300.25 126.84,298.66 129.18,297.07 131.52,295.48 133.86,293.89 136.20,292.30 138.54,290.71 140.88,289.12 143.22,287.53 145.56,285.94 147.90,284.35 150.24,282.76 152.58,281.17 154.92,279.58 157.26,277.99 159.60,276.40 161.94,274.81 164.28,273.22 166.62,271.63 168.96,270.04 171.30,268.45 173.64,266.86 175.98,265.27 178.32,263.68 180.66,262.09 183.00,260.50 185.34,258.91 187.68,257.32 190.02,255.73 192.36,254.14 194.70,252.55 197.04,250.96 199.38,249.37 201.72,247.78 204.06,246.19 206.40,244.60 208.74,243.01 211.08,241.42 213.42,239.83 215.76,238.24 218.10,236.65 220.44,235.06 222.78,233.47 225.12,231.88 227.46,230.29 229.80,228.70 232.14,227.11 234.48,225.52 236.82,223.93 239.16,222.34 241.50,220.75 243.84,219.16 246.18,217.57 248.52,215.98 250.86,214.39 253.20,212.80 255.54,211.21 257.88,209.62 260.22,208.03 262.56,206.44 264.90,204.85 267.24,203.26 269.58,201.67 271.92,200.08 274.26,198.49 276.60,196.90 278.94,195.31 281.28,193.72 283.62,192.13 285.96,190.54 288.30,188.95 290.64,187.36 292.98,185.77 295.32,184.18 297.66,182.59 300.00,181.00 302.34,179.41 304.68,177.82 307.02,176.23 309.36,174.64 311.70,173.05 314.04,171.46 316.38,169.87 318.72,168.28 321.06,166.69 323.40,165.10 325.74,163.51 328.08,161.92 330.42,160.33 332.76,158.74 335.10,157.15 337.44,155.56 339.78,153.97 342.12,152.38 344.46,150.79 346.80,149.20 349.14,147.61 351.48,146.02 353.82,144.43 356.16,142.84 358.50,141.25 360.84,139.66 363.18,138.07 365.52,136.48 367.86,134.89 370.20,133.30 372.54,131.71 374.88,130.12 377.22,128.53 379.56,126.94 381.90,125.35 384.24,123.76 386.58,122.17 388.92,120.58 391.26,118.99 393.60,117.40 395.94,115.81 398.28,114.22 400.62,112.63 402.96,111.04 405.30,109.45 407.64,107.86 409.98,106.27 412.32,104.68 414.66,103.09 417.00,101.50 419.34,99.91 421.68,98.32 424.02,96.73 426.36,95.14 428.70,93.55 431.04,91.96 433.38,90.37 435.72,88.78 438.06,87.19 440.40,85.60 442.74,84.01 445.08,82.42 447.42,80.83 449.76,79.24 452.10,77.65 454.44,76.06 456.78,74.47 459.12,72.88 461.46,71.29 463.80,69.70 466.14,68.11 468.48,66.52 470.82,64.93 473.16,63.34 475.50,61.75 477.84,60.16 480.18,58.57 482.52,56.98 484.86,55.39 487.20,53.80 489.54,52.21 491.88,50.62 494.22,49.03 496.56,47.44 498.90,45.85 501.24,44.26 503.58,42.67 505.92,41.08 508.26,39.49 510.60,37.90 512.94,36.31 515.28,34.72 517.62,33.13 519.96,31.54 522.30,29.95 524.64,28.36 526.98,26.77 529.32,25.18 531.66,23.59 534.00,22.00"
+                      stroke="#647981"
+                      stroke-width="3"
+                      fill="none"
+                      stroke-dasharray="7 5"
+                    />
+                    <polyline
+                      points="66.00,340.00 68.34,335.28 70.68,330.65 73.02,326.12 75.36,321.67 77.70,317.32 80.04,313.06 82.38,308.89 84.72,304.81 87.06,300.82 89.40,296.91 91.74,293.09 94.08,289.35 96.42,285.70 98.76,282.13 101.10,278.65 103.44,275.24 105.78,271.91 108.12,268.67 110.46,265.50 112.80,262.41 115.14,259.39 117.48,256.45 119.82,253.59 122.16,250.80 124.50,248.08 126.84,245.43 129.18,242.85 131.52,240.35 133.86,237.91 136.20,235.54 138.54,233.23 140.88,230.99 143.22,228.82 145.56,226.71 147.90,224.67 150.24,222.68 152.58,220.76 154.92,218.89 157.26,217.09 159.60,215.34 161.94,213.66 164.28,212.02 166.62,210.45 168.96,208.92 171.30,207.45 173.64,206.04 175.98,204.67 178.32,203.36 180.66,202.09 183.00,200.88 185.34,199.71 187.68,198.58 190.02,197.51 192.36,196.48 194.70,195.49 197.04,194.54 199.38,193.64 201.72,192.78 204.06,191.96 206.40,191.18 208.74,190.43 211.08,189.72 213.42,189.05 215.76,188.42 218.10,187.82 220.44,187.25 222.78,186.71 225.12,186.21 227.46,185.74 229.80,185.29 232.14,184.88 234.48,184.49 236.82,184.13 239.16,183.79 241.50,183.48 243.84,183.20 246.18,182.93 248.52,182.69 250.86,182.47 253.20,182.27 255.54,182.09 257.88,181.93 260.22,181.78 262.56,181.65 264.90,181.54 267.24,181.44 269.58,181.35 271.92,181.27 274.26,181.21 276.60,181.16 278.94,181.12 281.28,181.08 283.62,181.05 285.96,181.03 288.30,181.02 290.64,181.01 292.98,181.00 295.32,181.00 297.66,181.00 300.00,181.00 302.34,181.00 304.68,181.00 307.02,181.00 309.36,180.99 311.70,180.98 314.04,180.97 316.38,180.95 318.72,180.92 321.06,180.88 323.40,180.84 325.74,180.79 328.08,180.73 330.42,180.65 332.76,180.56 335.10,180.46 337.44,180.35 339.78,180.22 342.12,180.07 344.46,179.91 346.80,179.73 349.14,179.53 351.48,179.31 353.82,179.07 356.16,178.80 358.50,178.52 360.84,178.21 363.18,177.87 365.52,177.51 367.86,177.12 370.20,176.71 372.54,176.26 374.88,175.79 377.22,175.29 379.56,174.75 381.90,174.18 384.24,173.58 386.58,172.95 388.92,172.28 391.26,171.57 393.60,170.82 395.94,170.04 398.28,169.22 400.62,168.36 402.96,167.46 405.30,166.51 407.64,165.52 409.98,164.49 412.32,163.42 414.66,162.29 417.00,161.12 419.34,159.91 421.68,158.64 424.02,157.33 426.36,155.96 428.70,154.55 431.04,153.08 433.38,151.55 435.72,149.98 438.06,148.34 440.40,146.66 442.74,144.91 445.08,143.11 447.42,141.24 449.76,139.32 452.10,137.33 454.44,135.29 456.78,133.18 459.12,131.01 461.46,128.77 463.80,126.46 466.14,124.09 468.48,121.65 470.82,119.15 473.16,116.57 475.50,113.92 477.84,111.20 480.18,108.41 482.52,105.55 484.86,102.61 487.20,99.59 489.54,96.50 491.88,93.33 494.22,90.09 496.56,86.76 498.90,83.35 501.24,79.87 503.58,76.30 505.92,72.65 508.26,68.91 510.60,65.09 512.94,61.18 515.28,57.19 517.62,53.11 519.96,48.94 522.30,44.68 524.64,40.33 526.98,35.88 529.32,31.35 531.66,26.72 534.00,22.00"
+                      stroke="#286dd3"
+                      stroke-width="4"
+                      fill="none"
+                    />
+                    <polyline
+                      points="66.00,340.00 68.34,339.98 70.68,339.91 73.02,339.79 75.36,339.62 77.70,339.41 80.04,339.16 82.38,338.86 84.72,338.51 87.06,338.13 89.40,337.69 91.74,337.22 94.08,336.70 96.42,336.14 98.76,335.54 101.10,334.90 103.44,334.22 105.78,333.50 108.12,332.74 110.46,331.94 112.80,331.10 115.14,330.22 117.48,329.30 119.82,328.35 122.16,327.36 124.50,326.34 126.84,325.27 129.18,324.18 131.52,323.05 133.86,321.88 136.20,320.68 138.54,319.45 140.88,318.18 143.22,316.88 145.56,315.55 147.90,314.19 150.24,312.80 152.58,311.38 154.92,309.92 157.26,308.44 159.60,306.93 161.94,305.39 164.28,303.82 166.62,302.22 168.96,300.60 171.30,298.95 173.64,297.27 175.98,295.57 178.32,293.84 180.66,292.09 183.00,290.31 185.34,288.51 187.68,286.69 190.02,284.84 192.36,282.97 194.70,281.08 197.04,279.17 199.38,277.23 201.72,275.28 204.06,273.31 206.40,271.31 208.74,269.30 211.08,267.27 213.42,265.22 215.76,263.15 218.10,261.07 220.44,258.97 222.78,256.85 225.12,254.71 227.46,252.57 229.80,250.40 232.14,248.23 234.48,246.03 236.82,243.83 239.16,241.61 241.50,239.38 243.84,237.14 246.18,234.89 248.52,232.62 250.86,230.35 253.20,228.06 255.54,225.77 257.88,223.47 260.22,221.15 262.56,218.83 264.90,216.51 267.24,214.17 269.58,211.83 271.92,209.48 274.26,207.13 276.60,204.77 278.94,202.41 281.28,200.04 283.62,197.67 285.96,195.29 288.30,192.92 290.64,190.53 292.98,188.15 295.32,185.77 297.66,183.38 300.00,181.00 302.34,178.62 304.68,176.23 307.02,173.85 309.36,171.47 311.70,169.08 314.04,166.71 316.38,164.33 318.72,161.96 321.06,159.59 323.40,157.23 325.74,154.87 328.08,152.52 330.42,150.17 332.76,147.83 335.10,145.49 337.44,143.17 339.78,140.85 342.12,138.53 344.46,136.23 346.80,133.94 349.14,131.65 351.48,129.38 353.82,127.11 356.16,124.86 358.50,122.62 360.84,120.39 363.18,118.17 365.52,115.97 367.86,113.77 370.20,111.60 372.54,109.43 374.88,107.29 377.22,105.15 379.56,103.03 381.90,100.93 384.24,98.85 386.58,96.78 388.92,94.73 391.26,92.70 393.60,90.69 395.94,88.69 398.28,86.72 400.62,84.77 402.96,82.83 405.30,80.92 407.64,79.03 409.98,77.16 412.32,75.31 414.66,73.49 417.00,71.69 419.34,69.91 421.68,68.16 424.02,66.43 426.36,64.73 428.70,63.05 431.04,61.40 433.38,59.78 435.72,58.18 438.06,56.61 440.40,55.07 442.74,53.56 445.08,52.08 447.42,50.62 449.76,49.20 452.10,47.81 454.44,46.45 456.78,45.12 459.12,43.82 461.46,42.55 463.80,41.32 466.14,40.12 468.48,38.95 470.82,37.82 473.16,36.73 475.50,35.66 477.84,34.64 480.18,33.65 482.52,32.70 484.86,31.78 487.20,30.90 489.54,30.06 491.88,29.26 494.22,28.50 496.56,27.78 498.90,27.10 501.24,26.46 503.58,25.86 505.92,25.30 508.26,24.78 510.60,24.31 512.94,23.87 515.28,23.49 517.62,23.14 519.96,22.84 522.30,22.59 524.64,22.38 526.98,22.21 529.32,22.09 531.66,22.02 534.00,22.00"
+                      stroke="#087c80"
+                      stroke-width="4"
+                      fill="none"
+                    />
+                    <text x="300.0" y="385" font-size="16" text-anchor="middle" fill="#42545a">
+                      input normalizado
+                    </text>
+                    <text
+                      x="15"
+                      y="181.0"
+                      font-size="16"
+                      text-anchor="middle"
+                      transform="rotate(-90 15 181.0)"
+                      fill="#42545a"
+                    >
+                      output normalizado
+                    </text>
+                  </svg>
+                </div>
+                <div class="curve-formulas">
+                  <span class="muted">Linear: y = x</span>
+                  <span style="color: var(--blue)">Expo: y = (1−a)x + ax³</span>
+                  <span class="accent">S: y = (1−a)x + a(3x−x³)/2</span>
+                </div>
+                <p class="small muted" style="margin-top: 9px">
+                  x ∈ [−1, 1] · a = intensidade / 100<br />Gráfico teórico: intensidade de 100%.
+                </p>
+              </div>
+            </div>
+          </div>
+          <footer class="foot"><span>SEA</span><span>10 / 14</span></footer>
+          <aside class="notes">
+            1 min. Média móvel de 20 amostras. Calibração mede os limites e a posição neutra reais
+            de cada eixo; a normalização mapeia cada lado da zona morta para o intervalo simétrico
+            de int16_t. 32767 é o máximo positivo de 16 bits com sinal, 2^15−1, e usamos −32767 para
+            ter simetria. No IMU a referência é o ângulo neutro e o curso angular configurado. No RX
+            a curva ajusta a resposta de cada canal; intensidade interpola entre linear e a curva
+            selecionada. Flaps OFF passa a zero antes das curvas.
+          </aside>
+        </section>
+        <section data-number="11">
+          <header class="title"><h2>Mixing e limites de atuação</h2></header>
+          <div class="content">
+            <div class="flow" style="margin-bottom: 23px">
+              <div class="stage">6 canais<br />após curvas</div>
+              <span class="arrow">→</span>
+              <div class="stage"><strong>Matriz 4 × 6</strong><br />soma ponderada</div>
+              <span class="arrow">→</span>
+              <div class="stage">Saturação<br />−100…+100%</div>
+              <span class="arrow">→</span>
+              <div class="stage">Inversão<br />por servo</div>
+              <span class="arrow">→</span>
+              <div class="stage">4 pulsos PWM<br />min / centro / max</div>
+            </div>
+            <div class="cols" style="gap: 34px">
+              <div>
+                <h3 style="margin-bottom: 9px">Flaperons</h3>
+                <table class="matrix">
+                  <thead>
+                    <tr>
+                      <th></th>
+                      <th>Roll</th>
+                      <th>Pitch</th>
+                      <th>Yaw</th>
+                      <th>AUX</th>
+                      <th>Flaps</th>
+                      <th>Gear</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>S1</td>
+                      <td class="">+100%</td>
+                      <td class="zero">0</td>
+                      <td class="zero">0</td>
+                      <td class="zero">0</td>
+                      <td class="flap">+30%</td>
+                      <td class="zero">0</td>
+                    </tr>
+                    <tr>
+                      <td>S2</td>
+                      <td class="">-100%</td>
+                      <td class="zero">0</td>
+                      <td class="zero">0</td>
+                      <td class="zero">0</td>
+                      <td class="flap">+30%</td>
+                      <td class="zero">0</td>
+                    </tr>
+                    <tr>
+                      <td>S3</td>
+                      <td class="zero">0</td>
+                      <td class="">+100%</td>
+                      <td class="zero">0</td>
+                      <td class="zero">0</td>
+                      <td class="zero">0</td>
+                      <td class="zero">0</td>
+                    </tr>
+                    <tr>
+                      <td>S4</td>
+                      <td class="zero">0</td>
+                      <td class="zero">0</td>
+                      <td class="">+100%</td>
+                      <td class="zero">0</td>
+                      <td class="zero">0</td>
+                      <td class="zero">0</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div>
+                <h3 style="margin-bottom: 9px">Elevons</h3>
+                <table class="matrix">
+                  <thead>
+                    <tr>
+                      <th></th>
+                      <th>Roll</th>
+                      <th>Pitch</th>
+                      <th>Yaw</th>
+                      <th>AUX</th>
+                      <th>Flaps</th>
+                      <th>Gear</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>S1</td>
+                      <td class="">+50%</td>
+                      <td class="">+50%</td>
+                      <td class="zero">0</td>
+                      <td class="zero">0</td>
+                      <td class="zero">0</td>
+                      <td class="zero">0</td>
+                    </tr>
+                    <tr>
+                      <td>S2</td>
+                      <td class="">-50%</td>
+                      <td class="">+50%</td>
+                      <td class="zero">0</td>
+                      <td class="zero">0</td>
+                      <td class="zero">0</td>
+                      <td class="zero">0</td>
+                    </tr>
+                    <tr>
+                      <td>S3</td>
+                      <td class="zero">0</td>
+                      <td class="zero">0</td>
+                      <td class="zero">0</td>
+                      <td class="">+100%</td>
+                      <td class="zero">0</td>
+                      <td class="zero">0</td>
+                    </tr>
+                    <tr>
+                      <td>S4</td>
+                      <td class="zero">0</td>
+                      <td class="zero">0</td>
+                      <td class="">+100%</td>
+                      <td class="zero">0</td>
+                      <td class="zero">0</td>
+                      <td class="zero">0</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="result-line" style="display: flex; gap: 30px; align-items: center">
+              <div class="formula" style="font-size: 28px">100% + 30% = 130% → 100%</div>
+              <div class="small">
+                Roll máximo + Flaps ON: saturação garante o limite configurado. Flaps OFF não
+                introduz offset.
+              </div>
+            </div>
+            <p class="small muted" style="margin-top: 14px">
+              Outros presets: One to one · Sum / cancel · Flaps / Gear. Edição manual de todos os
+              coeficientes.
+            </p>
+          </div>
+          <footer class="foot"><span>SEA</span><span>11 / 14</span></footer>
+          <aside class="notes">
+            1 min 10 s. Os coeficientes em firmware usam escala 1000. Mostrar diferença entre
+            flaperons (Roll diferencial, Flaps conjunto) e elevons (Roll diferencial, Pitch
+            conjunto). S1 e S2 asas, S4 leme, S3 profundor/AUX. Saturar após a soma e antes da
+            inversão; converter separadamente cada metade do intervalo PWM. Exemplo: +100% Roll e
+            +30% Flaps saturam a saída S1. Os pulsos por defeito são 500/1500/2500 µs,
+            configuráveis.
+          </aside>
+        </section>
+        <section data-number="12">
+          <header class="title"><h2>Interface e configuração remota</h2></header>
+          <div class="content">
+            <div style="display: grid; grid-template-columns: 475px 1fr; gap: 40px">
+              <div>
+                <figure class="photo">
+                  <div class="photo-box" style="height: 290px" data-photo="assets/fotos/lcd.jpg">
+                    <div>
+                      <b>Fotografia a inserir</b
+                      ><span
+                        >Fotografia de perto do LCD ligado, de preferência no menu RX settings ou
+                        Mixing presets; mostrar as legendas dos cinco botões.</span
+                      ><code>lcd.jpg</code>
+                    </div>
+                  </div>
+                  <figcaption>LCD 20 × 4 · cinco botões</figcaption>
+                </figure>
+              </div>
+              <div>
+                <h3>TX settings</h3>
+                <p style="font-size: 22px; margin-top: 8px">
+                  Modo de controlo, calibração, dead zones, inversão dos eixos e neutro IMU.
+                </p>
+                <div class="rule" style="margin: 15px 0"></div>
+                <h3>RX settings</h3>
+                <p style="font-size: 22px; margin-top: 8px">
+                  Presets, mixing manual, curvas, limites, centro e inversão dos servos.
+                </p>
+                <div class="rule" style="margin: 15px 0"></div>
+                <h3>Persistência</h3>
+                <p style="font-size: 22px; margin-top: 8px">
+                  Cada módulo guarda os seus parâmetros em NVS.
+                </p>
+              </div>
+            </div>
+            <div class="flow" style="margin-top: 24px">
+              <div class="stage">GET<br />ler configuração</div>
+              <span class="arrow">→</span>
+              <div class="stage">Editar no TX<br />cópia em RAM</div>
+              <span class="arrow">→</span>
+              <div class="stage">SET<br />confirmar alterações</div>
+              <span class="arrow">→</span>
+              <div class="stage">RX valida<br />e persiste</div>
+              <span class="arrow">→</span>
+              <div class="stage">ACK</div>
+            </div>
+          </div>
+          <footer class="foot"><span>SEA</span><span>12 / 14</span></footer>
+          <aside class="notes">
+            1 min 15 s. O LCD tem modo de controlo e menus. Botões mudam de função entre controlo e
+            navegação. O TX consulta o RX (fonte de verdade), edita uma cópia e envia SET quando se
+            confirma Save &amp; exit. O RX só confirma sucesso depois da persistência. Se o ACK se
+            perder, repetir/consultar. Failsafe independente da configuração.
+          </aside>
+        </section>
+        <section data-number="13">
+          <header class="title"><h2>Diagnóstico</h2></header>
+          <div class="diagram-window">
+            <img
+              data-id="diag14"
+              class=""
+              src="assets/tasks-base.svg"
+              alt="tasks-base"
+              style="left: 120.106px; top: 0px; width: 935.788px; height: 533px"
+            /><img
+              data-id="diag14-full"
+              class="fragment fade-in diagram-replacement"
+              src="assets/tasks-completo.svg"
+              alt="tasks-completo"
+              style="left: 120.106px; top: 0px; width: 935.788px; height: 533px"
+            />
+          </div>
+          <div
+            class="fragment fade-in"
+            style="
+              position: absolute;
+              left: 52px;
+              top: 117px;
+              width: 1176px;
+              height: 533px;
+              background: var(--bg);
+              padding-top: 20px;
+              box-sizing: border-box;
+            "
+          >
+            <div class="cols" style="gap: 28px">
+              <figure class="photo">
+                <div
+                  class="photo-box"
+                  style="height: 385px"
+                  data-photo="assets/fotos/diagnostico-tx.png"
+                >
+                  <div>
+                    <b>Fotografia a inserir</b
+                    ><span
+                      >Captura real do esp-monitor do TX: gráficos dos joysticks e IMU, estado da
+                      ligação, componentes e recent logs.</span
+                    ><code>diagnostico-tx.png</code>
+                  </div>
+                </div>
+                <figcaption>TX · atualização a 300 ms</figcaption>
+              </figure>
+              <figure class="photo">
+                <div
+                  class="photo-box"
+                  style="height: 385px"
+                  data-photo="assets/fotos/diagnostico-rx.png"
+                >
+                  <div>
+                    <b>Fotografia a inserir</b
+                    ><span
+                      >Captura real do esp-monitor do RX: estado da ligação, quatro pulsos PWM, RSSI
+                      e contadores.</span
+                    ><code>diagnostico-rx.png</code>
+                  </div>
+                </div>
+                <figcaption>RX · atualização a 1 s</figcaption>
+              </figure>
+            </div>
+            <p class="small muted" style="margin-top: 22px">
+              Snapshots e contadores; as tasks de diagnóstico não retiram comandos das queues.
+            </p>
+          </div>
+          <footer class="foot">
+            <span>Monitorização independente do percurso de controlo</span><span>13 / 14</span>
+          </footer>
+          <aside class="notes">
+            45 s. Primeiro, visão geral das tasks sem diagnóstico. Avançar para revelar produtores,
+            estado partilhado, tasks de diagnóstico e output série. Avançar novamente para as
+            capturas reais se já estiverem disponíveis; caso contrário passar rapidamente.
+            Prioridade 1 em ambos, snapshots curtos, impressão fora das secções críticas.
+          </aside>
+        </section>
+        <section data-number="14">
+          <header class="title"><h2>Conclusão</h2></header>
+          <div class="content">
+            <div class="conclusion-grid">
+              <div class="results">
+                <h3>Resultados</h3>
+                <div class="rule"></div>
+                <div class="metric">
+                  <strong>24/24</strong>
+                  <p>Construção e validação das mensagens</p>
+                </div>
+                <div class="metric">
+                  <strong>25/25</strong>
+                  <p>Curvas, mixing, PWM e failsafe</p>
+                </div>
+                <p class="small muted">
+                  Integração TX–RX, reconexão, persistência e controlo por joysticks e IMU.
+                </p>
+              </div>
+              <div class="improvements">
+                <h3>Trabalho futuro</h3>
+                <div class="rule"></div>
+                <ul>
+                  <li>
+                    <strong>Protocolo v2:</strong> rever o cabeçalho, incluindo os 4 bytes de
+                    sessão.
+                  </li>
+                  <li>
+                    <strong>Tratamento de erros:</strong> recuperação ativa de falhas I²C, filas
+                    cheias e timeouts.
+                  </li>
+                  <li>
+                    <strong>FreeRTOS:</strong> medir a utilização máxima de stacks e queues e
+                    redimensioná-las.
+                  </li>
+                  <li><strong>IMU:</strong> combinar acelerómetro e giroscópio.</li>
+                  <li><strong>Desempenho:</strong> medir latência e otimizar consumo.</li>
+                  <li>
+                    <strong>Demonstração:</strong> maquete com superfícies móveis ou avião RC.
+                  </li>
+                </ul>
+              </div>
+            </div>
+            <div class="closing">
+              <p>
+                Dois ESP32: aquisição e transmissão de comandos, processamento configurável e
+                geração de quatro sinais PWM.
+              </p>
+              <h2>Obrigado.</h2>
+            </div>
+          </div>
+          <footer class="foot"><span>SEA</span><span>14 / 14</span></footer>
+          <aside class="notes">
+            1 min 15 s. Referir os resultados dos testes do protocolo e da atuação (25/25 no ensaio
+            de 15/12), bem como a integração. Melhorias: rever o tamanho do identificador de sessão
+            sem perder a deteção de reinícios do TX; reagir a falhas de I²C, perdas de eventos e
+            timeouts em vez de apenas contabilizá-los; medir o stack high-water mark e a ocupação
+            máxima das filas antes de reduzir as capacidades atuais, incluindo as filas de botões e
+            RX de 16 elementos. Combinar acelerómetro e giroscópio, medir latência e consumo. Numa
+            fase futura, integrar uma maquete ou um avião RC após a validação de segurança
+            necessária. Retomar o objetivo e agradecer.
+          </aside>
+        </section>
+      </div>
+    </div>
+    <script src="vendor/reveal.js"></script>
+    <script src="apresentacao.js"></script>
+  </body>
+</html>
