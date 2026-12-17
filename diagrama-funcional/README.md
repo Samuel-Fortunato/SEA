@@ -1,5 +1,8 @@
-# Diagrama funcional — proposta inicial
+# Diagrama funcional — evolução do projeto
 
-Versão histórica de 3 de dezembro de 2026. Representa a proposta inicial do sistema (TX, RX, periféricos e ligações). Não é a referência para a implementação atual: algumas funcionalidades e a distribuição dos botões foram entretanto revistas.
+- [Proposta inicial (03/12/2026)](diagrama-funcional.pdf) — versão histórica preservada.
+- [Arquitetura implementada (17/12/2026)](diagrama-funcional-atual.pdf) — versão atual.
 
-Para a arquitetura concorrente atual do firmware, consultar [diagrama de tasks](../diagrama-tasks/diagrama-tasks.pdf).
+A evolução inclui IMU e comunicação bidirecional efetivas, botões com funções contextuais, persistência nos dois módulos e mixing de seis canais para quatro saídas configuráveis. A proposta inicial é mantida para comparação na apresentação.
+
+Para a arquitetura concorrente, consultar o [diagrama de tasks](../diagrama-tasks/diagrama-tasks.pdf).
