@@ -2,6 +2,8 @@
 
 SEA · 19/11/2026
 
+**Registo histórico:** as opções abaixo documentam a fase de conceção. Para a entrega final optou-se por demonstrar diretamente os quatro servos, sem construir uma maquete.
+
 **Objetivo:** demonstrar as quatro saídas PWM de forma visual, minimizando o trabalho mecânico.
 
 ## Alternativas

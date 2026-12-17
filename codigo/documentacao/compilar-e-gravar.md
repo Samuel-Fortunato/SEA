@@ -1,8 +1,8 @@
-# Compilar e gravar — ESP-IDF 5.5.2
+# Compilar e gravar — ESP-IDF 6.1
 
 ## Preparação (Windows e Linux)
 
-Instalar o ESP-IDF **v5.5.2**, incluindo a toolchain para ESP32-C6, seguindo o [guia oficial da Espressif](https://docs.espressif.com/projects/esp-idf/en/v5.5.2/esp32c6/get-started/index.html).
+Instalar o ESP-IDF **v6.1**, incluindo a toolchain para ESP32-C6, seguindo o [guia oficial da Espressif](https://docs.espressif.com/projects/esp-idf/en/v6.1/esp32c6/get-started/index.html).
 
 - Windows: abrir o terminal ESP-IDF disponibilizado pelo instalador, ou o terminal da extensão ESP-IDF para VS Code.
 - Linux: ativar o ambiente ESP-IDF da instalação local (por exemplo, executar `source /caminho/para/esp-idf/export.sh` numa shell compatível).
