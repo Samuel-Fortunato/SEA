@@ -9,7 +9,7 @@ slides=[]
 notes=[]
 def slide(n,title,body,notes_text,sub='',attrs='',footer=None):
     if footer is None: footer='SEA'
-    slides.append(f'<section {attrs} data-number="{n:02d}"><header class="title"><h2>{E(title)}</h2>'+ (f'<p class="sub">{E(sub)}</p>' if sub else '')+f'</header>{body}<footer class="foot"><span>{E(footer)}</span><span>{n:02d} / 14</span></footer><aside class="notes">{E(notes_text)}</aside></section>')
+    slides.append(f'<section {attrs} data-number="{n:02d}"><header class="title"><h2>{E(title)}</h2>'+ (f'<p class="sub">{E(sub)}</p>' if sub else '')+f'</header>{body}<footer class="foot"><span>{E(footer)}</span><span>{n:02d} / 18</span></footer><aside class="notes">{E(notes_text)}</aside></section>')
     notes.append((n,title,notes_text))
 def content(s,cls=''):
     return '<div class="content '+cls+'">'+s+'</div>'
@@ -49,7 +49,7 @@ slides.append('''<section class="cover" data-number="01"><div class="course">SEA
 notes.append((1,'Capa','20 s. Apresentar o projeto e a equipa.'))
 # 02
 slide(2,'Objetivo do projeto',content(
- '<div style="display:grid;grid-template-columns:1fr 1fr;gap:32px">'+photo('tx.jpg','Fotografia do comando TX real, de cima ou a três quartos. Mostrar os dois joysticks, os cinco botões e o LCD ligado.','TX — comando remoto',305)+photo('rx.jpg','Fotografia do RX real com a placa ESP32-C6, a breadboard, alimentação e os quatro servos ligados.','RX — módulo de atuação',305)+'</div><p style="font-size:27px;margin-top:27px"><strong>Medir os eixos de controlo, transmitir os valores por ESP-NOW e processá-los de forma configurável no RX, gerando quatro sinais PWM.</strong></p>'
+ '<div style="display:grid;grid-template-columns:1fr 1fr;gap:32px">'+photo('tx.jpeg','Fotografia do comando TX real, de cima ou a três quartos. Mostrar os dois joysticks, os cinco botões e o LCD ligado.','TX — comando remoto',305)+photo('rx.jpeg','Fotografia do RX real com a placa ESP32-C6, a breadboard, alimentação e os quatro servos ligados.','RX — módulo de atuação',305)+'</div><p style="font-size:27px;margin-top:27px"><strong>Medir os eixos de controlo, transmitir os valores por ESP-NOW e processá-los de forma configurável no RX, gerando quatro sinais PWM.</strong></p>'
  ),'50 s. O TX adquire os eixos dos joysticks ou a inclinação do IMU, e os estados dos botões. Transmite seis canais ao RX por ESP-NOW. O RX processa os canais segundo os parâmetros configurados e gera quatro sinais PWM.')
 # 03 — formato das mensagens
 slide(3,'Protocolo e failsafe',content("""
@@ -134,11 +134,29 @@ slide(6,'Arquitetura implementada',diagram('funcional-atual',over=highlight),'1 
 # 07–10
 def task(n,title,crop,footer,note):
     slide(n,title,diagram('tasks-base',crop,'task-diagram'),note,attrs='data-auto-animate data-auto-animate-id="tasks" data-auto-animate-duration="0.85"',footer=footer)
-task(7,'Arquitetura de tasks',(0,0,1,1),'FreeRTOS · tick de 1 kHz','30 s. Cada módulo tem tarefas e recursos independentes. Neste estado estão ocultos os elementos de diagnóstico para facilitar a leitura. Explicar a legenda e avançar para o TX.')
-task(8,'TX — aquisição, interface e transmissão',(0,.24,.59,.85),'Amostragem 100 Hz · interface até 10 Hz · CONTROL a 50 Hz','1 min 45 s. Seguir os dados da esquerda para a direita: joysticks e IMU a 100 Hz, filas de um elemento para a amostra recente. Botões por interrupção e debounce. LCD e IMU partilham I²C. Interface edita parâmetros, estado TX protegido por mutex. Task transmissão escolhe a fonte, envia CONTROL a 50 Hz e gere GET/SET e respostas. Prioridade da transmissão 6, aquisição 5, botões 4, interface 3.')
-task(9,'RX — receção e atuação',(.60,.38,1,.80),'Callback Wi-Fi → queue RX [16] → task atuação → LEDC','1 min. Callback só copia para a fila sem bloquear. Task atuação de prioridade 5 descodifica, valida, calcula PWM e processa configuração. LEDC gera quatro sinais de 50 Hz em hardware. Configuração RX ativa e NVS. Failsafe por timeout.')
+slide(7, 'Esquema elétrico', content("""
+<div class="cols" style="gap:26px">
+  <figure class="photo">
+    <h3 style="margin-bottom:10px">TX — Comando remoto</h3>
+    <div style="height:405px;display:flex;align-items:center;justify-content:center">
+      <img src="assets/fotos/esquematico-tx.jpeg" alt="Esquema elétrico TX" style="max-width:100%;max-height:405px;object-fit:contain">
+    </div>
+    <figcaption>ADC · GPIO · I²C</figcaption>
+  </figure>
+  <figure class="photo">
+    <h3 style="margin-bottom:10px">RX — Módulo de atuação</h3>
+    <div style="height:405px;display:flex;align-items:center;justify-content:center">
+      <img src="assets/fotos/esquematico-rx.jpeg" alt="Esquema elétrico RX" style="max-width:100%;max-height:405px;object-fit:contain">
+    </div>
+    <figcaption>Quatro sinais PWM · alimentação dos servos a 5 V</figcaption>
+  </figure>
+</div>
+"""), '30 s. Destacar os quatro eixos ADC, os cinco botões, o bus I²C partilhado pelo LCD e IMU e os quatro GPIO de PWM do RX. Referir a alimentação dos servos a 5 V e a massa comum. Os pull-ups externos desenhados representam a proposta; na montagem de bancada foram ativados os pull-ups internos.', footer='Ligações físicas dos dois módulos')
+task(8,'Arquitetura de tasks',(0,0,1,1),'FreeRTOS · tick de 1 kHz','30 s. Cada módulo tem tarefas e recursos independentes. Neste estado estão ocultos os elementos de diagnóstico para facilitar a leitura. Explicar a legenda e avançar para o TX.')
+task(9,'TX — aquisição, interface e transmissão',(0,.24,.59,.85),'Amostragem 100 Hz · interface até 10 Hz · CONTROL a 50 Hz','1 min 45 s. Seguir os dados da esquerda para a direita: joysticks e IMU a 100 Hz, filas de um elemento para a amostra recente. Botões por interrupção e debounce. LCD e IMU partilham I²C. Interface edita parâmetros, estado TX protegido por mutex. Task transmissão escolhe a fonte, envia CONTROL a 50 Hz e gere GET/SET e respostas. Prioridade da transmissão 6, aquisição 5, botões 4, interface 3.')
+task(10,'RX — receção e atuação',(.60,.38,1,.80),'Callback Wi-Fi → queue RX [16] → task atuação → LEDC','1 min. Callback só copia para a fila sem bloquear. Task atuação de prioridade 5 descodifica, valida, calcula PWM e processa configuração. LEDC gera quatro sinais de 50 Hz em hardware. Configuração RX ativa e NVS. Failsafe por timeout.')
 # 10 — calibração, normalização e curvas
-slide(10,'Processamento dos sinais',content("""
+slide(11,'Processamento dos sinais',content("""
 <div class="signal-grid">
   <div>
     <h3>Calibração e normalização (TX)</h3>
@@ -172,23 +190,38 @@ slide(10,'Processamento dos sinais',content("""
 # 12
 flaps=[[100,0,0,0,30,0],[-100,0,0,0,30,0],[0,100,0,0,0,0],[0,0,100,0,0,0]]
 elevons=[[50,50,0,0,0,0],[-50,50,0,0,0,0],[0,0,0,100,0,0],[0,0,100,0,0,0]]
-slide(11,'Mixing e limites de atuação',content('''
+slide(12,'Mixing e limites de atuação',content('''
 <div class="flow" style="margin-bottom:23px"><div class="stage">6 canais<br>após curvas</div><span class="arrow">→</span><div class="stage"><strong>Matriz 4 × 6</strong><br>soma ponderada</div><span class="arrow">→</span><div class="stage">Saturação<br>−100…+100%</div><span class="arrow">→</span><div class="stage">Inversão<br>por servo</div><span class="arrow">→</span><div class="stage">4 pulsos PWM<br>min / centro / max</div></div>
 <div class="cols" style="gap:34px"><div><h3 style="margin-bottom:9px">Flaperons</h3>'''+matrix(flaps)+'''</div><div><h3 style="margin-bottom:9px">Elevons</h3>'''+matrix(elevons)+'''</div></div>
 <div class="result-line" style="display:flex;gap:30px;align-items:center"><div class="formula" style="font-size:28px">100% + 30% = 130% → 100%</div><div class="small">Roll máximo + Flaps ON: saturação garante o limite configurado. Flaps OFF não introduz offset.</div></div>
 <p class="small muted" style="margin-top:14px">Outros presets: One to one · Sum / cancel · Flaps / Gear. Edição manual de todos os coeficientes.</p>
 '''),'1 min 10 s. Os coeficientes em firmware usam escala 1000. Mostrar diferença entre flaperons (Roll diferencial, Flaps conjunto) e elevons (Roll diferencial, Pitch conjunto). S1 e S2 asas, S4 leme, S3 profundor/AUX. Saturar após a soma e antes da inversão; converter separadamente cada metade do intervalo PWM. Exemplo: +100% Roll e +30% Flaps saturam a saída S1. Os pulsos por defeito são 500/1500/2500 µs, configuráveis.')
 # 13
-slide(12,'Interface e configuração remota',content('''
-<div style="display:grid;grid-template-columns:475px 1fr;gap:40px"><div>'''+photo('lcd.jpg','Fotografia de perto do LCD ligado, de preferência no menu RX settings ou Mixing presets; mostrar as legendas dos cinco botões.','LCD 20 × 4 · cinco botões',290)+'''</div><div><h3>TX settings</h3><p style="font-size:22px;margin-top:8px">Modo de controlo, calibração, dead zones, inversão dos eixos e neutro IMU.</p><div class="rule" style="margin:15px 0"></div><h3>RX settings</h3><p style="font-size:22px;margin-top:8px">Presets, mixing manual, curvas, limites, centro e inversão dos servos.</p><div class="rule" style="margin:15px 0"></div><h3>Persistência</h3><p style="font-size:22px;margin-top:8px">Cada módulo guarda os seus parâmetros em NVS.</p></div></div>
+slide(13,'Interface e configuração remota',content('''
+<div style="display:grid;grid-template-columns:475px 1fr;gap:40px"><div>'''+photo('lcd.jpeg','Fotografia de perto do LCD ligado, de preferência no menu RX settings ou Mixing presets; mostrar as legendas dos cinco botões.','LCD 20 × 4 · cinco botões',290)+'''</div><div><h3>TX settings</h3><p style="font-size:22px;margin-top:8px">Modo de controlo, calibração, dead zones, inversão dos eixos e neutro IMU.</p><div class="rule" style="margin:15px 0"></div><h3>RX settings</h3><p style="font-size:22px;margin-top:8px">Presets, mixing manual, curvas, limites, centro e inversão dos servos.</p><div class="rule" style="margin:15px 0"></div><h3>Persistência</h3><p style="font-size:22px;margin-top:8px">Cada módulo guarda os seus parâmetros em NVS.</p></div></div>
 <div class="flow" style="margin-top:24px"><div class="stage">GET<br>ler configuração</div><span class="arrow">→</span><div class="stage">Editar no TX<br>cópia em RAM</div><span class="arrow">→</span><div class="stage">SET<br>confirmar alterações</div><span class="arrow">→</span><div class="stage">RX valida<br>e persiste</div><span class="arrow">→</span><div class="stage">ACK</div></div>
 '''),'1 min 15 s. O LCD tem modo de controlo e menus. Botões mudam de função entre controlo e navegação. O TX consulta o RX (fonte de verdade), edita uma cópia e envia SET quando se confirma Save & exit. O RX só confirma sucesso depois da persistência. Se o ACK se perder, repetir/consultar. Failsafe independente da configuração.')
 # 14
-diag14=diagram('tasks-base',obj='diag14',over=img('tasks-completo',obj='diag14-full',extra='fragment fade-in diagram-replacement'))
-diag14+='<div class="fragment fade-in" style="position:absolute;left:52px;top:117px;width:1176px;height:533px;background:var(--bg);padding-top:20px;box-sizing:border-box"><div class="cols" style="gap:28px">'+photo('diagnostico-tx.png','Captura real do esp-monitor do TX: gráficos dos joysticks e IMU, estado da ligação, componentes e recent logs.','TX · atualização a 300 ms',385)+photo('diagnostico-rx.png','Captura real do esp-monitor do RX: estado da ligação, quatro pulsos PWM, RSSI e contadores.','RX · atualização a 1 s',385)+'</div><p class="small muted" style="margin-top:22px">Snapshots e contadores; as tasks de diagnóstico não retiram comandos das queues.</p></div>'
-slide(13,'Diagnóstico',diag14,'45 s. Primeiro, visão geral das tasks sem diagnóstico. Avançar para revelar produtores, estado partilhado, tasks de diagnóstico e output série. Avançar novamente para as capturas reais se já estiverem disponíveis; caso contrário passar rapidamente. Prioridade 1 em ambos, snapshots curtos, impressão fora das secções críticas.',footer='Monitorização independente do percurso de controlo')
-# 14 — conclusão
-slide(14,'Conclusão',content("""
+diag_attrs = 'data-auto-animate data-auto-animate-id="diagnostics" data-auto-animate-duration="0.85"'
+diag_full = diagram('tasks-base', obj='diag-base',
+                    over=img('tasks-completo', obj='diag-full', extra='fragment fade-in diagram-replacement'))
+slide(14, 'Diagnóstico', diag_full,
+      '15 s. Mostrar a visão geral e avançar para revelar as tasks e ligações de diagnóstico. Os dados são publicados pelos produtores, sem consumir as queues de controlo.',
+      attrs=diag_attrs, footer='Monitorização independente do percurso de controlo')
+slide(15, 'Diagnóstico — TX',
+      diagram('tasks-completo', (.32, .04, .62, .31), 'diag-full'),
+      '15 s. As tasks do TX publicam snapshots e contadores no estado partilhado. A task de diagnóstico, de prioridade 1, lê esse estado e atualiza o dashboard a cada 300 ms.',
+      attrs=diag_attrs, footer='TX · snapshots e contadores → diagnóstico → ESP Monitor')
+slide(16, 'Diagnóstico — RX',
+      diagram('tasks-completo', (.69, .04, .95, .38), 'diag-full'),
+      '15 s. O callback e a task de atuação publicam contadores, estado da ligação e PWM. A task de diagnóstico consulta os dados e imprime-os a cada segundo.',
+      attrs=diag_attrs, footer='RX · estado da ligação e PWM → diagnóstico → ESP Monitor')
+slide(17, 'Diagnóstico — terminais', content(
+      '<div class="cols" style="gap:28px">'+photo('diagnostico-tx.jpeg','Captura real do esp-monitor do TX: gráficos dos joysticks e IMU, estado da ligação, componentes e recent logs.','TX · atualização a 300 ms',385)+photo('diagnostico-rx.jpeg','Captura real do esp-monitor do RX: estado da ligação, quatro pulsos PWM, RSSI e contadores.','RX · atualização a 1 s',385)+'</div><p class="small muted" style="margin-top:22px">Snapshots e contadores; as tasks de diagnóstico não retiram comandos das queues.</p>'),
+      '10 s. Mostrar os dois terminais; passar rapidamente caso as capturas ainda não estejam disponíveis.',
+      footer='Monitorização independente do percurso de controlo')
+# 17 — conclusão
+slide(18,'Conclusão',content("""
 <div class="conclusion-grid">
   <div class="results">
     <h3>Resultados</h3>
@@ -221,13 +254,13 @@ slide(14,'Conclusão',content("""
   <h2>Obrigado.</h2>
 </div>
 """),'1 min 15 s. Referir os resultados dos testes do protocolo e da atuação (25/25 no ensaio de 15/12), bem como a integração. Melhorias: rever o tamanho do identificador de sessão sem perder a deteção de reinícios do TX; reagir a falhas de I²C, perdas de eventos e timeouts em vez de apenas contabilizá-los; medir o stack high-water mark e a ocupação máxima das filas antes de reduzir as capacidades atuais, incluindo as filas de botões e RX de 16 elementos. Combinar acelerómetro e giroscópio, medir latência e consumo. Numa fase futura, integrar uma maquete ou um avião RC após a validação de segurança necessária. Retomar o objetivo e agradecer.')
-assert len(slides)==14
+assert len(slides)==18
 head='''<!doctype html>
 <html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SEA — Controlo remoto PWM configurável</title><link rel="stylesheet" href="vendor/reset.css"><link rel="stylesheet" href="vendor/reveal.css"><link rel="stylesheet" href="estilo.css"></head><body><div class="reveal"><div class="slides">
 '''
 end='''</div></div><script src="vendor/reveal.js"></script><script src="apresentacao.js"></script></body></html>'''
 (D/'index.html').write_text(head+'\n'.join(slides)+'\n'+end)
-(D/'guiao.md').write_text('# Guião de apresentação — 15 minutos\n\nCerca de 13 minutos de apresentação; margem de cerca de 2 minutos. Texto de apoio, não para ler.\n\n'+'\n\n'.join(f'## {n:02d}. {title}\n\n{note}' for n,title,note in notes)+'\n')
+(D/'guiao.md').write_text('# Guião de apresentação — 15 minutos\n\nCerca de 14 minutos de apresentação; margem de cerca de 1 minuto. Texto de apoio, não para ler.\n\n'+'\n\n'.join(f'## {n:02d}. {title}\n\n{note}' for n,title,note in notes)+'\n')
 if formatter := shutil.which('prettier'):
     subprocess.run([formatter, '--write', '--print-width', '100', '--tab-width', '2', str(D/'index.html')], check=True)
 print(f'{len(slides)} slides gerados')

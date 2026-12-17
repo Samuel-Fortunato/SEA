@@ -24,25 +24,25 @@
           <div class="content">
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 32px">
               <figure class="photo">
-                <div class="photo-box" style="height: 305px" data-photo="assets/fotos/tx.jpg">
+                <div class="photo-box" style="height: 305px" data-photo="assets/fotos/tx.jpeg">
                   <div>
                     <b>Fotografia a inserir</b
                     ><span
                       >Fotografia do comando TX real, de cima ou a três quartos. Mostrar os dois
                       joysticks, os cinco botões e o LCD ligado.</span
-                    ><code>tx.jpg</code>
+                    ><code>tx.jpeg</code>
                   </div>
                 </div>
                 <figcaption>TX — comando remoto</figcaption>
               </figure>
               <figure class="photo">
-                <div class="photo-box" style="height: 305px" data-photo="assets/fotos/rx.jpg">
+                <div class="photo-box" style="height: 305px" data-photo="assets/fotos/rx.jpeg">
                   <div>
                     <b>Fotografia a inserir</b
                     ><span
                       >Fotografia do RX real com a placa ESP32-C6, a breadboard, alimentação e os
                       quatro servos ligados.</span
-                    ><code>rx.jpg</code>
+                    ><code>rx.jpeg</code>
                   </div>
                 </div>
                 <figcaption>RX — módulo de atuação</figcaption>
@@ -55,7 +55,7 @@
               >
             </p>
           </div>
-          <footer class="foot"><span>SEA</span><span>02 / 14</span></footer>
+          <footer class="foot"><span>SEA</span><span>02 / 18</span></footer>
           <aside class="notes">
             50 s. O TX adquire os eixos dos joysticks ou a inclinação do IMU, e os estados dos
             botões. Transmite seis canais ao RX por ESP-NOW. O RX processa os canais segundo os
@@ -133,7 +133,7 @@
               </div>
             </div>
           </div>
-          <footer class="foot"><span>SEA</span><span>03 / 14</span></footer>
+          <footer class="foot"><span>SEA</span><span>03 / 18</span></footer>
           <aside class="notes">
             50 s. Cada mensagem tem um cabeçalho fixo e um payload dependente do tipo. CONTROL
             transporta seis inteiros de 16 bits. GET consulta; RESPONSE devolve; SET altera; ACK
@@ -242,7 +242,7 @@
               </div>
             </div>
           </div>
-          <footer class="foot"><span>SEA</span><span>04 / 14</span></footer>
+          <footer class="foot"><span>SEA</span><span>04 / 18</span></footer>
           <aside class="notes">
             50 s. ESP-NOW permite comunicação direta entre os dois ESP32. Mostrar CONTROL a cada 20
             ms, depois GET/RESPONSE e SET/ACK. O controlo continua durante a configuração. CONTROL e
@@ -261,7 +261,7 @@
               style="left: 0px; top: 14.224px; width: 1176px; height: 504.551px"
             />
           </div>
-          <footer class="foot"><span>3 de dezembro de 2026</span><span>05 / 14</span></footer>
+          <footer class="foot"><span>3 de dezembro de 2026</span><span>05 / 18</span></footer>
           <aside class="notes">
             40 s. Mostrar o projeto originalmente pensado, de 3 de dezembro: IMU e retorno opcional,
             foco numa mistura de flaperons e persistência RX. Não explicar em detalhe uma versão
@@ -303,7 +303,7 @@
             <span
               >IMU · NVS no TX · botões contextuais · retorno · mixing 4 × 6 · servos
               configuráveis</span
-            ><span>06 / 14</span>
+            ><span>06 / 18</span>
           </footer>
           <aside class="notes">
             1 min. Comparar nas mesmas posições: IMU integrado, NVS TX, botões com funções
@@ -312,11 +312,53 @@
             tracejados são hardware novo: são alterações de requisitos/implementação.
           </aside>
         </section>
+        <section data-number="07">
+          <header class="title"><h2>Esquema elétrico</h2></header>
+          <div class="content">
+            <div class="cols" style="gap: 26px">
+              <figure class="photo">
+                <h3 style="margin-bottom: 10px">TX — Comando remoto</h3>
+                <div
+                  style="height: 405px; display: flex; align-items: center; justify-content: center"
+                >
+                  <img
+                    src="assets/fotos/esquematico-tx.jpeg"
+                    alt="Esquema elétrico TX"
+                    style="max-width: 100%; max-height: 405px; object-fit: contain"
+                  />
+                </div>
+                <figcaption>ADC · GPIO · I²C</figcaption>
+              </figure>
+              <figure class="photo">
+                <h3 style="margin-bottom: 10px">RX — Módulo de atuação</h3>
+                <div
+                  style="height: 405px; display: flex; align-items: center; justify-content: center"
+                >
+                  <img
+                    src="assets/fotos/esquematico-rx.jpeg"
+                    alt="Esquema elétrico RX"
+                    style="max-width: 100%; max-height: 405px; object-fit: contain"
+                  />
+                </div>
+                <figcaption>Quatro sinais PWM · alimentação dos servos a 5 V</figcaption>
+              </figure>
+            </div>
+          </div>
+          <footer class="foot">
+            <span>Ligações físicas dos dois módulos</span><span>07 / 18</span>
+          </footer>
+          <aside class="notes">
+            30 s. Destacar os quatro eixos ADC, os cinco botões, o bus I²C partilhado pelo LCD e IMU
+            e os quatro GPIO de PWM do RX. Referir a alimentação dos servos a 5 V e a massa comum.
+            Os pull-ups externos desenhados representam a proposta; na montagem de bancada foram
+            ativados os pull-ups internos.
+          </aside>
+        </section>
         <section
           data-auto-animate
           data-auto-animate-id="tasks"
           data-auto-animate-duration="0.85"
-          data-number="07"
+          data-number="08"
         >
           <header class="title"><h2>Arquitetura de tasks</h2></header>
           <div class="diagram-window">
@@ -328,7 +370,7 @@
               style="left: 120.106px; top: 0px; width: 935.788px; height: 533px"
             />
           </div>
-          <footer class="foot"><span>FreeRTOS · tick de 1 kHz</span><span>07 / 14</span></footer>
+          <footer class="foot"><span>FreeRTOS · tick de 1 kHz</span><span>08 / 18</span></footer>
           <aside class="notes">
             30 s. Cada módulo tem tarefas e recursos independentes. Neste estado estão ocultos os
             elementos de diagnóstico para facilitar a leitura. Explicar a legenda e avançar para o
@@ -339,7 +381,7 @@
           data-auto-animate
           data-auto-animate-id="tasks"
           data-auto-animate-duration="0.85"
-          data-number="08"
+          data-number="09"
         >
           <header class="title"><h2>TX — aquisição, interface e transmissão</h2></header>
           <div class="diagram-window">
@@ -353,7 +395,7 @@
           </div>
           <footer class="foot">
             <span>Amostragem 100 Hz · interface até 10 Hz · CONTROL a 50 Hz</span
-            ><span>08 / 14</span>
+            ><span>09 / 18</span>
           </footer>
           <aside class="notes">
             1 min 45 s. Seguir os dados da esquerda para a direita: joysticks e IMU a 100 Hz, filas
@@ -367,7 +409,7 @@
           data-auto-animate
           data-auto-animate-id="tasks"
           data-auto-animate-duration="0.85"
-          data-number="09"
+          data-number="10"
         >
           <header class="title"><h2>RX — receção e atuação</h2></header>
           <div class="diagram-window">
@@ -380,7 +422,7 @@
             />
           </div>
           <footer class="foot">
-            <span>Callback Wi-Fi → queue RX [16] → task atuação → LEDC</span><span>09 / 14</span>
+            <span>Callback Wi-Fi → queue RX [16] → task atuação → LEDC</span><span>10 / 18</span>
           </footer>
           <aside class="notes">
             1 min. Callback só copia para a fila sem bloquear. Task atuação de prioridade 5
@@ -388,7 +430,7 @@
             Hz em hardware. Configuração RX ativa e NVS. Failsafe por timeout.
           </aside>
         </section>
-        <section data-number="10">
+        <section data-number="11">
           <header class="title"><h2>Processamento dos sinais</h2></header>
           <div class="content">
             <div class="signal-grid">
@@ -533,7 +575,7 @@
               </div>
             </div>
           </div>
-          <footer class="foot"><span>SEA</span><span>10 / 14</span></footer>
+          <footer class="foot"><span>SEA</span><span>11 / 18</span></footer>
           <aside class="notes">
             1 min. Média móvel de 20 amostras. Calibração mede os limites e a posição neutra reais
             de cada eixo; a normalização mapeia cada lado da zona morta para o intervalo simétrico
@@ -543,7 +585,7 @@
             selecionada. Flaps OFF passa a zero antes das curvas.
           </aside>
         </section>
-        <section data-number="11">
+        <section data-number="12">
           <header class="title"><h2>Mixing e limites de atuação</h2></header>
           <div class="content">
             <div class="flow" style="margin-bottom: 23px">
@@ -679,7 +721,7 @@
               coeficientes.
             </p>
           </div>
-          <footer class="foot"><span>SEA</span><span>11 / 14</span></footer>
+          <footer class="foot"><span>SEA</span><span>12 / 18</span></footer>
           <aside class="notes">
             1 min 10 s. Os coeficientes em firmware usam escala 1000. Mostrar diferença entre
             flaperons (Roll diferencial, Flaps conjunto) e elevons (Roll diferencial, Pitch
@@ -689,19 +731,19 @@
             configuráveis.
           </aside>
         </section>
-        <section data-number="12">
+        <section data-number="13">
           <header class="title"><h2>Interface e configuração remota</h2></header>
           <div class="content">
             <div style="display: grid; grid-template-columns: 475px 1fr; gap: 40px">
               <div>
                 <figure class="photo">
-                  <div class="photo-box" style="height: 290px" data-photo="assets/fotos/lcd.jpg">
+                  <div class="photo-box" style="height: 290px" data-photo="assets/fotos/lcd.jpeg">
                     <div>
                       <b>Fotografia a inserir</b
                       ><span
                         >Fotografia de perto do LCD ligado, de preferência no menu RX settings ou
                         Mixing presets; mostrar as legendas dos cinco botões.</span
-                      ><code>lcd.jpg</code>
+                      ><code>lcd.jpeg</code>
                     </div>
                   </div>
                   <figcaption>LCD 20 × 4 · cinco botões</figcaption>
@@ -736,7 +778,7 @@
               <div class="stage">ACK</div>
             </div>
           </div>
-          <footer class="foot"><span>SEA</span><span>12 / 14</span></footer>
+          <footer class="foot"><span>SEA</span><span>13 / 18</span></footer>
           <aside class="notes">
             1 min 15 s. O LCD tem modo de controlo e menus. Botões mudam de função entre controlo e
             navegação. O TX consulta o RX (fonte de verdade), edita uma cópia e envia SET quando se
@@ -744,49 +786,101 @@
             perder, repetir/consultar. Failsafe independente da configuração.
           </aside>
         </section>
-        <section data-number="13">
+        <section
+          data-auto-animate
+          data-auto-animate-id="diagnostics"
+          data-auto-animate-duration="0.85"
+          data-number="14"
+        >
           <header class="title"><h2>Diagnóstico</h2></header>
           <div class="diagram-window">
             <img
-              data-id="diag14"
+              data-id="diag-base"
               class=""
               src="assets/tasks-base.svg"
               alt="tasks-base"
               style="left: 120.106px; top: 0px; width: 935.788px; height: 533px"
             /><img
-              data-id="diag14-full"
+              data-id="diag-full"
               class="fragment fade-in diagram-replacement"
               src="assets/tasks-completo.svg"
               alt="tasks-completo"
               style="left: 120.106px; top: 0px; width: 935.788px; height: 533px"
             />
           </div>
-          <div
-            class="fragment fade-in"
-            style="
-              position: absolute;
-              left: 52px;
-              top: 117px;
-              width: 1176px;
-              height: 533px;
-              background: var(--bg);
-              padding-top: 20px;
-              box-sizing: border-box;
-            "
-          >
+          <footer class="foot">
+            <span>Monitorização independente do percurso de controlo</span><span>14 / 18</span>
+          </footer>
+          <aside class="notes">
+            15 s. Mostrar a visão geral e avançar para revelar as tasks e ligações de diagnóstico.
+            Os dados são publicados pelos produtores, sem consumir as queues de controlo.
+          </aside>
+        </section>
+        <section
+          data-auto-animate
+          data-auto-animate-id="diagnostics"
+          data-auto-animate-duration="0.85"
+          data-number="15"
+        >
+          <header class="title"><h2>Diagnóstico — TX</h2></header>
+          <div class="diagram-window">
+            <img
+              data-id="diag-full"
+              class=""
+              src="assets/tasks-completo.svg"
+              alt="tasks-completo"
+              style="left: -1040.965px; top: -78.963px; width: 3465.883px; height: 1974.074px"
+            />
+          </div>
+          <footer class="foot">
+            <span>TX · snapshots e contadores → diagnóstico → ESP Monitor</span><span>15 / 18</span>
+          </footer>
+          <aside class="notes">
+            15 s. As tasks do TX publicam snapshots e contadores no estado partilhado. A task de
+            diagnóstico, de prioridade 1, lê esse estado e atualiza o dashboard a cada 300 ms.
+          </aside>
+        </section>
+        <section
+          data-auto-animate
+          data-auto-animate-id="diagnostics"
+          data-auto-animate-duration="0.85"
+          data-number="16"
+        >
+          <header class="title"><h2>Diagnóstico — RX</h2></header>
+          <div class="diagram-window">
+            <img
+              data-id="diag-full"
+              class=""
+              src="assets/tasks-completo.svg"
+              alt="tasks-completo"
+              style="left: -1668.901px; top: -62.706px; width: 2752.319px; height: 1567.647px"
+            />
+          </div>
+          <footer class="foot">
+            <span>RX · estado da ligação e PWM → diagnóstico → ESP Monitor</span
+            ><span>16 / 18</span>
+          </footer>
+          <aside class="notes">
+            15 s. O callback e a task de atuação publicam contadores, estado da ligação e PWM. A
+            task de diagnóstico consulta os dados e imprime-os a cada segundo.
+          </aside>
+        </section>
+        <section data-number="17">
+          <header class="title"><h2>Diagnóstico — terminais</h2></header>
+          <div class="content">
             <div class="cols" style="gap: 28px">
               <figure class="photo">
                 <div
                   class="photo-box"
                   style="height: 385px"
-                  data-photo="assets/fotos/diagnostico-tx.png"
+                  data-photo="assets/fotos/diagnostico-tx.jpeg"
                 >
                   <div>
                     <b>Fotografia a inserir</b
                     ><span
                       >Captura real do esp-monitor do TX: gráficos dos joysticks e IMU, estado da
                       ligação, componentes e recent logs.</span
-                    ><code>diagnostico-tx.png</code>
+                    ><code>diagnostico-tx.jpeg</code>
                   </div>
                 </div>
                 <figcaption>TX · atualização a 300 ms</figcaption>
@@ -795,14 +889,14 @@
                 <div
                   class="photo-box"
                   style="height: 385px"
-                  data-photo="assets/fotos/diagnostico-rx.png"
+                  data-photo="assets/fotos/diagnostico-rx.jpeg"
                 >
                   <div>
                     <b>Fotografia a inserir</b
                     ><span
                       >Captura real do esp-monitor do RX: estado da ligação, quatro pulsos PWM, RSSI
                       e contadores.</span
-                    ><code>diagnostico-rx.png</code>
+                    ><code>diagnostico-rx.jpeg</code>
                   </div>
                 </div>
                 <figcaption>RX · atualização a 1 s</figcaption>
@@ -813,16 +907,14 @@
             </p>
           </div>
           <footer class="foot">
-            <span>Monitorização independente do percurso de controlo</span><span>13 / 14</span>
+            <span>Monitorização independente do percurso de controlo</span><span>17 / 18</span>
           </footer>
           <aside class="notes">
-            45 s. Primeiro, visão geral das tasks sem diagnóstico. Avançar para revelar produtores,
-            estado partilhado, tasks de diagnóstico e output série. Avançar novamente para as
-            capturas reais se já estiverem disponíveis; caso contrário passar rapidamente.
-            Prioridade 1 em ambos, snapshots curtos, impressão fora das secções críticas.
+            10 s. Mostrar os dois terminais; passar rapidamente caso as capturas ainda não estejam
+            disponíveis.
           </aside>
         </section>
-        <section data-number="14">
+        <section data-number="18">
           <header class="title"><h2>Conclusão</h2></header>
           <div class="content">
             <div class="conclusion-grid">
@@ -873,7 +965,7 @@
               <h2>Obrigado.</h2>
             </div>
           </div>
-          <footer class="foot"><span>SEA</span><span>14 / 14</span></footer>
+          <footer class="foot"><span>SEA</span><span>18 / 18</span></footer>
           <aside class="notes">
             1 min 15 s. Referir os resultados dos testes do protocolo e da atuação (25/25 no ensaio
             de 15/12), bem como a integração. Melhorias: rever o tamanho do identificador de sessão
